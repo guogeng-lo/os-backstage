@@ -103,7 +103,7 @@ void main() {`).replace('#include <map_fragment>', `
     diffuseColor.rgb = c * uDim; }`);
   };
   material.customProgramCacheKey = () => 'player' + (down ? 'd' : 'u');
-  return { material: material, set(values) { for (const key in values) u['u' + key].value = values[key]; }, get dim() { return u.uDim; } };
+  return { material: material, set(values) { for (const key in values) u['u' + key].value = values[key]; }, get dim() { return u.uDim; }, get look() { return { Done: u.uDone.value, Pan: u.uPan.value, Spin: u.uSpin.value }; } };
 }
 
 export { PAN, drawFrame, createPlayer };

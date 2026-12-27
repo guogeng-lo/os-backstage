@@ -408,6 +408,7 @@ export async function createScene(canvas, A, options = {}) {
   let shape = 'wide';
   function anchor(name) { probe.copy(name.startsWith('@') ? stage.anchor(name.slice(1)) : ANCHORS[name]).project(camera); return { x: (probe.x + 1) / 2 * innerWidth, y: (1 - probe.y) / 2 * innerHeight, front: probe.z < 1 }; }
 
+  canvas.addEventListener('pointerleave', () => { if (!drag && options.onOver) options.onOver(null, null); });
   canvas.addEventListener('pointerdown', e => { if (stageOn && options.onGrab && options.onGrab(stage.hit(aimAt(e)), stage.point(caster), e)) return; drag = { x: e.clientX, y: e.clientY, yaw: toYaw, pitch: toPitch, moved: false }; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener('pointermove', e => {
     if (!drag) { if (options.onOver) { if (stageOn) options.onOver(stage.hit(aimAt(e)), stage.point(caster), e); else options.onOver(null, null, e); } return; }

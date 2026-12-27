@@ -240,6 +240,26 @@ def hold_and_wait(plans, rule, presses):
     return {"order": accepted, "log": log, "done": sorted(person.name for person in people.values() if person.mode == "done")}
 
 
+def film(net, total, slots, start):
+    tray, coming, seen, wasted = deque(), 1, [], []
+    link = list(net)
+    while seen.count("w") + seen.count("s") + total > len(seen) and len(seen) < 40:
+        now = len(seen) + 1
+        if not any(link) and now > max(len(net), start + 1):
+            break
+        seen.append("s" if now <= start else tray.popleft() if tray else "w")
+        up, link = link[0], link[1:] + link[:1]
+        if not up or coming > total:
+            continue
+        if len(tray) == slots:
+            wasted.append(now)
+        else:
+            tray.append(coming)
+            coming += 1
+    waits = "".join("w" if item == "w" else "." for item in seen)
+    return [len([part for part in waits.split(".") if part]), waits.count("w"), len(seen), wasted, seen]
+
+
 rng = random.Random(20261225)
 schedules = []
 for number in range(300):
@@ -269,6 +289,14 @@ for number in range(900):
     rule = ("own", "same", "all", "back", "bank", "watch")[number % 6]
     locks.append({"rule": rule, "plans": plans, "expected": hold_and_wait(plans, rule, [rng.randint(1, count) for _ in range(rng.randint(6, 40))])})
 
+films = []
+for number in range(2000):
+    net = [int(rng.random() < (0.9, 0.7, 0.5, 0.3)[number % 4]) for _ in range(rng.randint(1, 20))]
+    if number % 100 == 0:
+        net = [0] * len(net)
+    total, slots, start = rng.randint(1, 12), rng.randint(1, 12), rng.randint(1, 20)
+    films.append(["".join(map(str, net)), total, slots, start, film(net, total, slots, start)])
+
 
 def first_better(size, kinds):
     tried, length = 0, 0
@@ -284,5 +312,5 @@ def first_better(size, kinds):
 
 
 with open(__file__.replace("make_fixtures.py", "fixtures.json"), "w", encoding="utf-8") as file:
-    json.dump({"schedules": schedules, "paging": paging, "sync": sync, "locks": locks, "shortest": first_better(3, 4)}, file, separators=(",", ":"))
-print(len(schedules), len(paging) * 4, len(sync), len(locks))
+    json.dump({"schedules": schedules, "paging": paging, "sync": sync, "locks": locks, "films": films, "shortest": first_better(3, 4)}, file, separators=(",", ":"))
+print(len(schedules), len(paging) * 4, len(sync), len(locks), len(films))

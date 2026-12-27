@@ -6,6 +6,7 @@ const { explainStep, explainPick } = require('../task1/explain.js');
 const sync = require('../task2/sync.js');
 const deadlock = require('../task2/deadlock.js');
 const paging = require('../task3/paging.js');
+const buffer = require('../task4/buffer.js');
 const fixtures = require('./fixtures.json');
 
 const rows = [];
@@ -389,10 +390,54 @@ for (const item of fixtures.paging) {
 }
 check(3, '和另一套獨立寫的Python逐步比對', fixtures.paging.length * 4 + '題隨機序列，不一致的題數', 0, mismatch);
 
-const titles = { 1: '第1站：CPU排程', 2: '第2站：程序同步', 4: '第2站延伸：死結', 3: '第3站：頁面置換' };
+const NET = { twice: '11011111100110', long: '111111000001111', slow: '10', cut: '0000' };
+const bits = text => [...text].map(Number);
+const film = (net, total, slots, start) => buffer.simulateBuffer({ net: bits(net), total: total, slots: slots, start: start });
+const brief = result => [result.stalls, result.waited, result.end];
+const line = result => result.steps.map(step => (step.play === 'save' ? '存' : step.play === 'wait' ? '等' : step.play)).join(' ');
+check(5, '按下去就播：轉圈2次，一共等3秒，第14秒播完', '10段、3格、先存1秒', '存 1 2 等 3 4 5 6 7 8 等 等 9 10', line(film(NET.twice, 10, 3, 1)));
+check(5, '先存1到8秒：轉圈幾次、等幾秒、第幾秒播完', '同一張網路時間表，10段、3格', [[2, 3, 14], [1, 2, 14], [1, 1, 14], [0, 0, 14], [1, 1, 16], [1, 1, 17], [2, 2, 19], [2, 2, 20]], [1, 2, 3, 4, 5, 6, 7, 8].map(start => brief(film(NET.twice, 10, 3, start))));
+check(5, '同時做到「不轉圈」和「最早播完」的，只有先存4秒', '先存1到20秒全部試過', [4], Array.from({ length: 20 }, (_, i) => i + 1).filter(start => { const show = film(NET.twice, 10, 3, start); return show.finished && show.stalls === 0 && show.end === 14; }));
+check(5, '先存3秒：第9段第12秒才下載好，可是第12秒就要播', '轉圈的秒數、缺哪一段、那一段哪一秒下載好', [12, 9, 12], (({ stall, missing, came }) => [stall, missing, came])(buffer.explainBuffer(film(NET.twice, 10, 3, 3))));
+check(5, '先存5秒：第5秒沒地方放，第10段從第13秒變成第15秒才下載好', '浪費的秒數、轉圈的秒數、第10段下載好的秒數（先存4秒、先存5秒）', [[5], 15, 13, 15], (() => {
+  const came = start => film(NET.twice, 10, 3, start).steps.find(step => step.got === 10).second;
+  const why = buffer.explainBuffer(film(NET.twice, 10, 3, 5));
+  return [why.lost, why.stall, came(4), came(5)];
+})());
+check(5, '先存4秒：過了4秒、下載3段、斷線1秒', '前4秒', [4, 3, 1], (() => { const steps = film(NET.twice, 10, 3, 4).steps.slice(0, 4); return [steps.length, steps.filter(step => step.got).length, steps.filter(step => step.link === 'cut').length]; })());
+check(5, '斷5秒：3格存滿、6格存滿、12格', '10段', [[1, 3, 16], [0, 0, 16], [0, 0, 16]], [[3, 3], [6, 6], [12, 6]].map(([slots, start]) => brief(film(NET.long, 10, slots, start))));
+check(5, '每2秒才來一段：按下去就播，3格和12格一模一樣', '10段、先存1秒', [[9, 9, 20], line(film(NET.slow, 10, 3, 1))], [brief(film(NET.slow, 10, 12, 1)), line(film(NET.slow, 10, 12, 1))]);
+check(5, '每2秒才來一段：先存10秒就不轉圈，最少要5格', '10段，1到12格全部試過', 5, Array.from({ length: 12 }, (_, i) => i + 1).find(slots => film(NET.slow, 10, slots, 10).stalls === 0));
+
+check(5, '網路時間表走完，就從頭再走一次', '時間表10，5段、2格、先存1秒', '存 1 等 2 等 3 等 4 等 5', line(film('10', 5, 2, 1)));
+check(5, '整張都是斷的：播不完，也不會一直跑下去', '時間表0000，3段、先存2秒', ['offline', false, 4, 1, 2], (({ reason, finished, end, stalls, waited }) => [reason, finished, end, stalls, waited])(film(NET.cut, 3, 3, 2)));
+check(5, '超過40秒就先停，標示還沒播完', '20秒只通1秒，12段', ['long', false, 40], (({ reason, finished, end }) => [reason, finished, end])(film('10000000000000000000', 12, 3, 1)));
+check(5, '連續等好幾秒只算轉圈1次', '時間表10000，2段、先存1秒', [1, 4, 7], brief(film('10000', 2, 3, 1)));
+check(5, '格子比影片還多、先存比整支影片還久，都不會出錯', '3段、12格、先存20秒', [[0, 0, 23], 0], (show => [brief(show), show.lost])(film('1', 3, 12, 20)));
+check(5, '不合理的輸入會擋下來', '空的時間表、時間表有2、0格、13段、先存0秒', 5, refused([() => film('', 3, 3, 1), () => film('12', 3, 3, 1), () => film('1', 3, 0, 1), () => film('1', 13, 3, 1), () => film('1', 3, 3, 0)]));
+
+const hand = (ops, slots = 3) => buffer.replayBuffer(ops, slots, 10).steps;
+check(5, '自己按：空了再播就是在等', '下載、播放、播放', [1, 'wait'], hand(['put', 'get', 'get']).slice(1).map(step => step.play));
+check(5, '自己按：滿了再下載，下載停住，格子裡的都還在', '下載4次', ['full', [1, 2, 3], 4], (step => [step.link, step.tray, step.next])(hand(['put', 'put', 'put', 'put'])[3]));
+check(5, '自己按：滿了硬放會蓋掉還沒播的第1段', '下載3次、硬放、播放3次', [1, [4, 2, 3]], (steps => [steps[3].over, steps.slice(4).map(step => step.play)])(hand(['put', 'put', 'put', 'force', 'get', 'get', 'get'])));
+check(5, '格子輪流用：放的位置和播的位置各走各的', '下載3次、播放1次、下載1次', [[4, 2, 3], 1, 1], (step => [step.tray, (step.write + 1) % 3, step.read])(hand(['put', 'put', 'put', 'get', 'put'])[4]));
+
+const random = fixtures.films.map(([net, total, slots, start]) => film(net, total, slots, start));
+check(5, '不管怎麼設定，段落都照順序、不重複、不會少', random.length + '題隨機，出錯的題數', 0, random.filter((show, i) => { const seen = show.steps.map(step => step.play).filter(Number.isInteger); return seen.some((n, at) => n !== at + 1) || (show.finished && seen.length !== fixtures.films[i][1]); }).length);
+check(5, '暫存區不會放超過格數，也不會變成負的', random.length + '題隨機，每一秒都檢查', 0, random.filter((show, i) => show.steps.some(step => step.count < 0 || step.count > fixtures.films[i][2] || step.count !== step.tray.filter(Boolean).length)).length);
+check(5, '晚一點開始，不會反而早播完', '1000題隨機，每題都和先存1秒的比', 0, fixtures.films.slice(0, 1000).filter(([net, total, slots, start], i) => random[i].finished && film(net, total, slots, 1).end > random[i].end).length);
+check(5, '同一秒開始播，多給一格不會更晚播完，也不會等更久', '1000題隨機', 0, fixtures.films.slice(0, 1000).filter(([net, total, slots, start], i) => { if (slots === 12 || !random[i].finished) return false; const more = film(net, total, slots + 1, start); return more.end > random[i].end || more.waited > random[i].waited; }).length);
+mismatch = 0;
+fixtures.films.forEach(([, , , , [stalls, waited, end, wasted, seen]], i) => {
+  const show = random[i], mine = show.steps.map(step => (step.play === 'save' ? 's' : step.play === 'wait' ? 'w' : step.play));
+  if (JSON.stringify([stalls, waited, end, wasted, seen]) !== JSON.stringify([show.stalls, show.waited, show.end, show.steps.filter(step => step.link === 'full').map(step => step.second), mine])) mismatch++;
+});
+check(5, '和另一套獨立寫的Python逐秒比對', fixtures.films.length + '題隨機，不一致的題數', 0, mismatch);
+
+const titles = { 1: '第1站：CPU排程', 2: '第2站：程序同步', 4: '第2站延伸：死結', 3: '第3站：頁面置換', 5: '第4站：暫存區' };
 const failed = rows.filter(row => !row.pass);
 let report = '# 自動測試結果\n\n執行方式：`node tests/run.js`\n\n共' + rows.length + '項，通過' + (rows.length - failed.length) + '項。\n';
-for (const task of [1, 2, 4, 3]) {
+for (const task of [1, 2, 4, 3, 5]) {
   report += '\n## ' + titles[task] + '\n\n| 測試 | 參數 | 預期 | 實際 | 結果 |\n|---|---|---|---|---|\n';
   for (const row of rows.filter(item => item.task === task)) {
     report += '| ' + [row.name, row.input, row.expected, row.actual, row.pass ? '通過' : '**失敗**'].join(' | ') + ' |\n';

@@ -1,0 +1,18 @@
+@font-face{
+  font-family: "Backstage TC";
+  font-weight: 400;
+  font-display: swap;
+  src: url(fonts/BackstageTC-Regular.woff2) format('woff2');
+}
+@font-face{
+  font-family: "Backstage TC";
+  font-weight: 500;
+  font-display: swap;
+  src: url(fonts/BackstageTC-Medium.woff2) format('woff2');
+}
+@font-face{
+  font-family: "Backstage TC";
+  font-weight: 600;
+  font-display: swap;
+  src: url(fonts/BackstageTC-SemiBold.woff2) format('woff2');
+}

@@ -183,7 +183,7 @@ function pressAgain() {
   if (guide.busy) { guide.paused = !guide.paused; paintAgain(); return; }
   if (guide.replay) guide.replay();
 }
-function hold() { guide.busy = true; guide.paused = false; guide.replay = null; offer(); }
+function hold() { $('#talk').style.minHeight = ''; guide.busy = true; guide.paused = false; guide.replay = null; offer(); }
 function free(...buttons) { guide.busy = false; offer(...buttons); rest(); }
 const next = text => ({ text: text, act: () => toStep(beside(1)), next: true });
 function carryOn(seconds, text) {
@@ -208,6 +208,7 @@ function toStep(index, jump) {
   if (index >= guide.steps.length) return;
   guide.index = index;
   guide.step = guide.steps[index];
+  $('#talk').style.minHeight = '';
   Object.assign(guide, { tweens: [], run: null, reel: null, busy: false, paused: false, ended: false, replay: null, jump: Boolean(jump), status: null, sortable: false, flag: null, unset: false, dims: [], labels: [], stress: null, watch: 0, mark: null, trace: null, bare: false });
   Object.assign(table.state, { lift: null, held: null, leap: null });
   $('#orders').hidden = $('#causes').hidden = true;
@@ -447,7 +448,7 @@ function label(list) {
   guide.labels = tagged(list);
 }
 function tagged(list) {
-  const items = list.map(item => Object.assign({ node: el(item.act ? 'button' : 'p', { class: 'plate ' + (item.look || ''), onclick: item.act, onpointerenter: item.enter, onpointerleave: item.leave }) }, item));
+  const items = list.map(item => Object.assign({ node: el(item.act ? 'button' : 'p', Object.assign({ class: 'plate ' + (item.look || ''), onclick: item.act, onpointerenter: item.enter, onpointerleave: item.leave }, item.props)) }, item));
   $('#pins').append(...items.map(item => item.node));
   return items;
 }

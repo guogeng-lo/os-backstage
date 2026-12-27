@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OS：幕後</title>
+<meta name="description" content="打開一台電腦，自己決定先做誰、怎麼一起算、記憶體滿了要搬走誰。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="OS：幕後">
+<meta property="og:description" content="打開一台電腦，自己決定先做誰、怎麼一起算、記憶體滿了要搬走誰。">
+<meta property="og:url" content="https://guogeng-lo.github.io/os-backstage/">
+<meta property="og:image" content="https://guogeng-lo.github.io/os-backstage/about/share.jpg">
+<meta name="copyright" content="Copyright (c) 2026 guogeng-lo，保留所有權利">
+<meta name="proof" content="sha256:b56a1e6509500de9df1c8bb1295a7bf37775117d9cd0ac67e5450cb3a41c53dc">
+<link rel="license" href="LICENSE.txt">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ff7a1a'/%3E%3Cpath d='M16 6.6v8.6M22 10.4a8.6 8.6 0 1 1-12 0' fill='none' stroke='%231a1d21' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "LearningResource", "name": "OS：幕後", "url": "https://guogeng-lo.github.io/os-backstage/", "inLanguage": "zh-Hant", "creator": {"@type": "Person", "name": "guogeng-lo", "url": "https://github.com/guogeng-lo"}, "copyrightYear": 2026, "copyrightHolder": {"@type": "Person", "name": "guogeng-lo"}, "copyrightNotice": "© 2026 guogeng-lo，保留所有權利", "license": "https://guogeng-lo.github.io/os-backstage/LICENSE.txt", "isAccessibleForFree": true}</script>
+<link rel="stylesheet" href="shared/fonts.css">
+<link rel="stylesheet" href="shared/style.css">
+<link rel="stylesheet" href="shared/shell.css">
+</head>
+<body data-mode="home">
+<canvas id="c" aria-hidden="true"></canvas>
+<div id="tag" aria-hidden="true"><p></p></div>
+<div id="wait" aria-hidden="true"></div>
+<div id="hint" aria-hidden="true"></div>
+<svg id="dims" aria-hidden="true"></svg>
+<div id="pins"><p id="chip-name">CPU</p><p id="photo-name"></p><p id="hand"></p><button id="flag" role="slider" aria-label="你猜第幾秒" aria-valuemin="0" aria-valuemax="30"></button></div>
+
+<div id="orders" hidden aria-label="20種排法和各自的結果"></div>
+
+<header>
+  <button id="brand"><b>OS：幕後</b><span>作業系統互動模擬器</span></button>
+  <nav id="steps" aria-label="章節">
+    <button data-station="intro" title="打開主機：先認識電腦"><i>0</i>認識主機</button>
+    <button data-station="cpu" title="第1站：CPU排程"><i>1</i>誰先執行</button>
+    <button data-station="cpu" data-extra title="第1站的延伸：短的一直來、大家輪流做"><i>1+</i>輪不到</button>
+    <button data-station="sync" title="第2站：程序同步"><i>2</i>少算一次</button>
+    <button data-station="lock" title="第2站的延伸：死結"><i>2+</i>互相等</button>
+    <button data-station="page" title="第3站：頁面置換"><i>3</i>記憶體滿了</button>
+  </nav>
+  <nav id="labs" aria-label="自由實驗">
+    <button data-lab="cpu"><i>1</i>CPU排程</button>
+    <button data-lab="sync"><i>2</i>程序同步</button>
+    <button data-lab="lock"><i>2+</i>死結</button>
+    <button data-lab="page"><i>3</i>頁面置換</button>
+  </nav>
+  <button id="sound" aria-label="操作音效" aria-pressed="false" title="打開操作音效"></button>
+  <button id="to-lab">自由實驗</button>
+</header>
+
+<main id="hero">
+  <div id="hero-text">
+    <h1>你的電腦，<br>剛才做了什麼？</h1>
+    <p id="ask"></p>
+    <p id="invite">這一次，換你來決定。</p>
+    <button id="start"><span>打開主機</span><svg aria-hidden="true"><rect class="ring" pathLength="100"/><rect pathLength="100"/><rect pathLength="100"/><rect pathLength="100"/><rect pathLength="100"/><rect pathLength="100"/></svg></button>
+    <p id="first">第一次來，從這裡開始。先花一分鐘認識電腦。</p>
+    <p id="lost" hidden>這個瀏覽器沒有開啟WebGL，看不到3D畫面，右上角的「自由實驗」照常可以用。</p>
+  </div>
+  <div id="foot">
+  <div id="small"><div><span>© 2026 guogeng-lo</span><button data-about="making">幕後製作</button><button data-about="rights">素材與授權</button></div></div>
+  <div id="stations">
+    <div><button data-station="cpu"><i>01</i><b>誰先執行？</b><span>CPU排程</span></button><button data-lab="cpu" aria-label="CPU排程，自己出題">自己出題</button></div>
+    <div><button data-station="sync"><i>02</i><b>為什麼少算了一次？</b><span>程序同步</span></button><button data-lab="sync" aria-label="程序同步，自己出題">自己出題</button></div>
+    <div><button data-station="page"><i>03</i><b>記憶體滿了怎麼辦？</b><span>頁面置換</span></button><button data-lab="page" aria-label="頁面置換，自己出題">自己出題</button></div>
+  </div>
+  </div>
+</main>
+
+<section id="guide" aria-label="教學">
+  <div id="walk"><button id="prev" aria-label="上一步" title="上一步"></button><span id="count"></span><button id="again" hidden></button></div>
+  <div id="talk" aria-live="polite"><b id="say"></b><span id="note"></span></div>
+  <div id="acts"></div>
+  <div id="causes" hidden aria-label="死結的四個條件"></div>
+  <button id="hurry" hidden>跳過動畫</button>
+</section>
+
+<section id="desk">
+  <div class="lab-page" data-page="cpu" hidden><div class="lab" id="lab-cpu"></div></div>
+  <div class="lab-page" data-page="sync" hidden><div class="lab" id="lab-sync"></div></div>
+  <div class="lab-page" data-page="lock" hidden><div class="lab" id="lab-lock"></div></div>
+  <div class="lab-page" data-page="page" hidden><div class="lab" id="lab-page"></div></div>
+</section>
+
+<dialog id="about" aria-label="幕後製作、素材與授權">
+  <div id="about-bar">
+    <b>OS：幕後</b>
+    <nav id="pages" aria-label="頁面"><button data-to="making">幕後製作</button><button data-to="rights">素材與授權</button></nav>
+    <nav id="parts" aria-label="幕後製作的內容"><button data-jump="why">設計動機</button><button data-jump="made">電腦拆解</button><button data-jump="then">設計演進</button><button data-jump="right">模擬驗證</button><button data-jump="log">更新紀錄</button></nav>
+    <button id="shut"><span>關閉</span></button>
+  </div>
+  <div id="story" tabindex="-1" autofocus>
+    <article id="making">
+      <section id="about-why">
+        <div class="side">
+          <h2>為什麼做這個？</h2>
+          <p class="lead">因為自己在學作業系統時，光看文字和圖表，很難想像電腦裡到底發生了什麼，所以想試著把這些過程做成可以親手操作的模擬器。</p>
+          <p>透過3D場景和簡化的互動操作，把原本看不見的運作過程呈現在眼前。你可以自己排排看、搬搬看，觀察不同選擇帶來的結果，再回頭了解背後的原理。</p>
+        </div>
+        <figure id="book">
+          <div>
+            <table><caption>只看數字的時候</caption><tr><th>Process</th><th>Burst Time</th></tr><tr><td>P1</td><td>24</td></tr><tr><td>P2</td><td>3</td></tr><tr><td>P3</td><td>3</td></tr></table>
+            <p>三個工作一起來，後面兩個要等多久？</p>
+          </div>
+          <img src="about/bench.webp" width="1280" height="522" alt="同一題放到桌上：影片24顆方塊排在前面，圖片和解壓縮各3顆，要等影片做完才開始">
+          <figcaption>放到桌上，一顆方塊是1秒，誰在等誰就看得到了</figcaption>
+        </figure>
+      </section>
+
+      <section id="about-made">
+        <div class="side">
+          <h2>這台電腦怎麼做的？</h2>
+          <p>這是用Blender做的3D模型，每個零件都分開，所以網頁裡可以打開側板，也可以走近去看CPU、記憶體和SSD。在圖上左右拖，就能把它拆開再裝回去。</p>
+          <p>主機板用了Daniel Cardona分享的模型，拿掉廠牌字樣、燈條和擴充插槽，線路重畫，上面的CPU、記憶體和SSD換成自己做的。機殼、水冷、風扇、螢幕和桌上的東西也是另外做的。</p>
+        </div>
+        <figure id="open">
+          <div class="film">
+            <img data-src="about/open-00.webp" width="1280" height="576" alt="">
+            <img data-src="about/open-01.webp" width="1280" height="576" alt="">
+            <img data-src="about/open-02.webp" width="1280" height="576" alt="">
+            <img data-src="about/open-03.webp" width="1280" height="576" alt="">
+            <img data-src="about/open-04.webp" width="1280" height="576" alt="">
+            <img data-src="about/open-05.webp" width="1280" height="576" alt="">
+            <img data-src="about/open-06.webp" width="1280" height="576" alt="">
+            <img data-src="about/open-07.webp" width="1280" height="576" alt="">
+            <img data-src="about/open-08.webp" width="1280" height="576" alt="">
+            <img data-src="about/open-09.webp" width="1280" height="576" alt="">
+            <img data-src="about/open-10.webp" width="1280" height="576" alt="">
+            <img data-src="about/open-11.webp" width="1280" height="576" alt="">
+            <img data-src="about/open-12.webp" width="1280" height="576" alt="">
+            <img data-src="about/open-13.webp" width="1280" height="576" alt="">
+            <img data-src="about/open-14.webp" width="1280" height="576" alt="">
+            <img data-src="about/open-15.webp" width="1280" height="576" alt="">
+            <img data-src="about/open-16.webp" width="1280" height="576" alt="">
+            <img data-src="about/open-17.webp" width="1280" height="576" alt="">
+            <img data-src="about/open-18.webp" width="1280" height="576" alt="">
+            <img data-src="about/open-19.webp" width="1280" height="576" alt="">
+            <img data-src="about/open-20.webp" width="1280" height="576" alt="">
+            <img data-src="about/open-21.webp" width="1280" height="576" alt="">
+            <img data-src="about/open-22.webp" width="1280" height="576" alt="">
+            <img class="on" src="about/open-23.webp" width="1280" height="576" loading="lazy" alt="把主機拆開：玻璃側板、水冷、CPU、SSD、記憶體、主機板、機殼由左到右排開">
+            <span style="left:27.3%;top:8%"><i>1</i><b>玻璃側板</b></span>
+            <span style="left:38.6%;top:10%"><i>2</i><b>水冷</b></span>
+            <span style="left:49.9%;top:13%"><i>3</i><b>CPU</b></span>
+            <span style="left:50.2%;top:40%"><i>4</i><b>SSD</b></span>
+            <span style="left:58.6%;top:8%"><i>5</i><b>記憶體</b></span>
+            <span style="left:62%;top:53%"><i>6</i><b>主機板</b></span>
+            <span style="left:79%;top:70%"><i>7</i><b>機殼</b></span>
+          </div>
+          <div class="pull"><button data-pull="0">合起來</button><input type="range" min="0" max="23" value="23" aria-label="把主機拆開或合起來"><button data-pull="23">拆開</button></div>
+          <figcaption><span>1玻璃側板</span><span>2水冷</span><span>3 CPU</span><span>4 SSD</span><span>5記憶體</span><span>6主機板</span><span>7機殼</span></figcaption>
+        </figure>
+        <div id="made">
+          <h3>從線框到完整場景</h3>
+          <ol>
+            <li><img src="about/made-1.webp" width="640" height="684" loading="lazy" alt="只有線條的主機"><b>形狀</b>全部都是小三角形拼起來的，線越密的地方做得越細。</li>
+            <li><img src="about/made-2.webp" width="640" height="684" loading="lazy" alt="全部同一種灰色的主機"><b>比例</b>先不管顏色，對照真的電腦，看零件的大小和位置對不對。</li>
+            <li><img src="about/made-3.webp" width="640" height="684" loading="lazy" alt="有顏色、沒有光影的主機"><b>材質</b>加上顏色和貼圖。主機板上的線路其實是一張圖。</li>
+            <li><img src="about/made-4.webp" width="640" height="684" loading="lazy" alt="加上光影的主機，就是首頁看到的樣子"><b>光影</b>光和影子先在Blender算好，存成圖片再貼回去。</li>
+          </ol>
+        </div>
+        <div id="deep">
+          <details><summary>光影為什麼要先算好？</summary><p>要算得像真的很花時間，上面拆開的那段動畫，一張圖就要將近1分鐘，可是網頁一秒要畫好幾十張。所以不會動的東西先算好光影，瀏覽器直接貼上去就好。缺點是東西搬走了，影子會留在原地，因此桌上會動的方塊和鑰匙改成即時算影子。</p></details>
+          <details><summary>瀏覽器怎麼畫出3D？</summary><p>用three.js把模型交給顯示卡畫。整個場景大約40萬個三角形，模型壓縮後3.8MB。畫面沒有在動的時候就不重畫，放著不會一直耗電。</p></details>
+          <details><summary>手機和電腦有什麼不一樣？</summary><p>模型是同一個，鏡頭和排法不一樣。直的畫面放不下30秒的長尺，就切成兩段，教具也改成上下排。要是畫得太慢，會自動降低一點解析度，讓動作先順。</p></details>
+        </div>
+        <div id="forms">
+          <h3>主機模型的演進</h3>
+          <div class="three">
+            <figure><img src="about/pc1.webp" width="720" height="576" loading="lazy" alt="第一版，一台掀蓋的小電腦"><figcaption>第一版，不像平常會用的電腦</figcaption></figure>
+            <figure><img src="about/pc2.webp" width="720" height="576" loading="lazy" alt="第二版，機殼又窄又高"><figcaption>後來機殼做得太窄</figcaption></figure>
+            <figure><img src="about/pc3.webp" width="720" height="576" loading="lazy" alt="現在的主機，比例正常，換成水冷"><figcaption>現在這台</figcaption></figure>
+          </div>
+          <p>除了比例不對，風扇還擋住零件，連方向都裝反。後來對照真的電腦，把零件一個一個檢查過，才改成現在這樣。</p>
+        </div>
+      </section>
+
+      <section id="about-then">
+        <div class="side">
+          <h2>從第一版到現在</h2>
+          <p>舊的版本都有留著，挑幾個改最多的地方放在一起看。</p>
+        </div>
+        <div class="case">
+          <h3>一打開就是滿滿的欄位</h3>
+          <figure><img src="about/ui1.webp" width="1000" height="562" loading="lazy" alt="第一版的CPU排程，左邊是一整排設定，畫面上都是英文縮寫"><figcaption>之前</figcaption></figure>
+          <p>第一版把設定全部放在同一頁，還沒開始就先看到FCFS、Quantum這些名詞，沒學過的人不知道要從哪裡按起。</p>
+          <figure><img src="about/now-1.webp" width="1120" height="630" loading="lazy" alt="現在的第1站，三個工作是桌上的方塊，換使用者自己排"><figcaption>現在</figcaption></figure>
+          <p>現在先給三個工作，自己決定誰先做。看到每個人等了多久，最後才說這件事叫CPU排程。</p>
+        </div>
+        <div class="case">
+          <h3>一次放30顆方塊，太多了</h3>
+          <figure><img src="about/was-2.webp" width="1120" height="630" loading="lazy" alt="之前一開始就把影片24顆、圖片3顆、解壓縮3顆方塊全部放上桌"><figcaption>之前</figcaption></figure>
+          <p>改成方塊之後，一開始就把三個工作全部放上桌。一顆代表什麼都還不知道，就要看完一整排。</p>
+          <figure><img src="about/now-2.webp" width="1120" height="630" loading="lazy" alt="現在先只有一張圖片，3顆方塊"><figcaption>現在</figcaption></figure>
+          <p>現在先處理一張圖片，只有3顆。知道一顆就是CPU忙1秒，再讓那支24秒的影片進來。</p>
+        </div>
+        <div class="case">
+          <h3>看了動畫，就漏掉下面的字</h3>
+          <figure><div class="shot"><img src="about/was-3.webp" width="1120" height="630" loading="lazy" alt="之前：A手上的數字剛變成1，下面的說明也同時換掉"><i class="eye" style="left:21.2%;top:15.6%;width:15.8%;height:21.4%"></i><i class="eye" style="left:8.3%;top:82.5%;width:29%;height:12.5%"></i></div><figcaption>之前，兩個地方一起變</figcaption></figure>
+          <p>動畫在上面跑，說明同時在下面換。自己玩的時候眼睛顧不到兩邊，常常看完動畫，字已經換掉了。</p>
+          <figure><div class="shot"><img src="about/now-3.webp" width="1120" height="630" loading="lazy" alt="現在：變化寫在數字旁邊，下面只留一個問題"><i class="eye" style="left:21.2%;top:9.6%;width:15.8%;height:27.4%"></i></div><figcaption>現在，只要看一個地方</figcaption></figure>
+          <p>現在播放前先問要看哪裡，播放的時候只在旁邊寫幾個字，停下來才解釋。沒看清楚可以重播，也可以暫停。</p>
+        </div>
+        <div class="case phones">
+          <h3>手機上，名牌會<wbr>擋住數字和圖片</h3>
+          <div>
+            <figure><img src="about/was-4.webp" width="560" height="657" loading="lazy" alt="之前：編號蓋在影片、圖片、解壓縮的字上"><figcaption>之前</figcaption></figure>
+            <figure><img src="about/now-4.webp" width="560" height="657" loading="lazy" alt="現在：編號放在名牌裡面，字都看得到"><figcaption>現在</figcaption></figure>
+          </div>
+          <div>
+            <figure><img src="about/was-5.webp" width="560" height="657" loading="lazy" alt="之前：A手上、B手上的名牌壓到照片"><figcaption>之前</figcaption></figure>
+            <figure><img src="about/now-5.webp" width="560" height="657" loading="lazy" alt="現在：照片、名牌、數字各有自己的位置"><figcaption>現在</figcaption></figure>
+          </div>
+          <p>一樣的畫面縮到手機，編號會蓋住字，名牌也會壓到照片。</p>
+          <p>手機另外排過一次，編號收進名牌裡，其他東西往旁邊讓。之後每改一次，都會用不同大小的畫面再檢查有沒有擋到。</p>
+        </div>
+      </section>
+
+      <section id="about-right">
+        <div class="side">
+          <h2>怎麼知道<wbr>模擬結果是對的？</h2>
+          <p>畫面再好看，算錯就沒有意義了。先拿經典例題對答案，「這裡算的」是打開這一頁的時候當場算出來的。</p>
+        </div>
+        <table id="sums">
+          <thead><tr><th>經典例題</th><th>規則</th><th>參考答案</th><th>這裡算的</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <dl id="ways">
+          <dt>獨立交叉驗證</dt><dd>演算法用Python重新寫過一份，兩邊拿同一批隨機題目去算，有一題不一樣就停下來找原因。</dd>
+          <dt>自動化回歸測試</dt><dd>按鈕、拖曳、倒帶、跳到別站再回來，都有自動測試。每次修改之後從頭跑一次，看有沒有弄壞別的地方。</dd>
+          <dt>跨裝置與畫面適配</dt><dd>電腦，還有手機的直式和橫式，都檢查過有沒有互相擋到。手機是在電腦的瀏覽器裡模擬的，實體手機、Safari和Firefox還沒有測過。</dd>
+          <dt>模擬假設與限制</dt><dd>這裡只有一個CPU核心，換工作預設不花時間，也假設一開始就知道每個工作要做多久。真的系統複雜很多，<a href="https://github.com/guogeng-lo/os-backstage#跟真的系統不一樣的地方" target="_blank" rel="noopener">其他不一樣的地方</a>列在說明文件裡。</dd>
+        </dl>
+        <p class="tail">有講錯的地方，歡迎到<a href="https://github.com/guogeng-lo/os-backstage/issues" target="_blank" rel="noopener">GitHub</a>跟我說。</p>
+      </section>
+
+      <section id="about-log">
+        <div class="side">
+          <h2>更新紀錄</h2>
+          <p>每一次改了什麼、為什麼改，完整的寫在<a href="https://github.com/guogeng-lo/os-backstage/blob/main/CHANGELOG.md" target="_blank" rel="noopener">CHANGELOG</a>。</p>
+        </div>
+        <div id="log">
+          <h3><span id="version">1.0.0</span>　第一個完整版本</h3>
+          <p>從認識主機開始，接著是CPU排程、程序同步、頁面置換三站，另外有輪不到和互相等兩個延伸。每個主題都有自由實驗，可以自己出題。</p>
+          <details><summary>1.0.0之前改了哪些</summary>
+          <dl>
+            <dt>12/27</dt><dd>按錯地方也回得到剛才那一步，比較兩種規則的按鈕更好找。對照經典例題和正式定義，改掉死結放錯的一個條件</dd>
+            <dt>12/26</dt><dd>加上認識主機、第2站、第3站和死結。動畫和文字分開，手機重新排過</dd>
+            <dt>12/25</dt><dd>先寫好演算法，再做出第一個看得到的版本。欄位太多，當天就改成桌上的方塊</dd>
+          </dl></details>
+        </div>
+      </section>
+    </article>
+
+    <article id="rights">
+      <section id="about-rights">
+        <div class="side">
+          <h2>素材與授權</h2>
+        </div>
+        <div id="use">
+          <p class="lead">© 2026 guogeng-lo. All Rights Reserved.</p>
+          <p>本作品提供免費學習與教學展示使用。歡迎分享本站連結，或於非商業性教學、報告中引用適量畫面，並註明作品名稱、作者及來源。</p>
+          <p>除法令另有規定或另有授權外，未經事先書面同意，請勿將本作品的原創內容用於商業用途、重新發布、架設鏡像網站，或以其他名義發表。</p>
+          <p>完整使用條款請參閱<a href="LICENSE.txt" data-file="license" target="_blank" rel="noopener">LICENSE.txt</a>。</p>
+          <div id="cite"><p>建議引用格式</p><q>「OS：幕後」，guogeng-lo，https://guogeng-lo.github.io/os-backstage/</q><button>複製</button></div>
+        </div>
+      </section>
+      <section id="about-parts">
+        <div class="side">
+          <h2>第三方素材</h2>
+          <p>本作品部分模型、圖示、音效、字體及程式庫採用第三方資源，其著作權歸原權利人所有，並依各自授權條款使用。前面的使用說明，不影響這些授權原本給你的權利。</p>
+        </div>
+        <ul>
+          <li><b>MotherBoard + Components</b><span>主機板的3D模型</span><span>Daniel Cardona</span><span><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></span><a href="https://sketchfab.com/3d-models/motherboard-components-3bc94057328243d4b341a55f59160f8a" target="_blank" rel="noopener">來源</a><p>拿掉廠牌字樣、裝甲、燈條和擴充插槽，線路貼圖重畫，CPU、記憶體、SSD和散熱片換成自己做的模型，材質和光影重做。</p></li>
+          <li><b>Lucide 1.96.0</b><span>圖示</span><span>Lucide Icons and Contributors，部分來自Feather（Cole Bemis）</span><span>ISC、MIT</span><a href="https://lucide.dev" target="_blank" rel="noopener">來源</a><p>每個圖示的形狀合成一條路徑，外形沒有改。</p></li>
+          <li><b>Interface Sounds 1.0</b><span>操作音效</span><span>Kenney</span><span><a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0 1.0</a></span><a href="https://kenney.nl/assets/interface-sounds" target="_blank" rel="noopener">來源</a><p>挑出7個，剪短並轉成22kHz單聲道。</p></li>
+          <li><b>IBM Plex Sans TC 1.1.1</b><span>網頁文字</span><span>IBM Corp.</span><span>SIL OFL 1.1</span><a href="https://github.com/IBM/plex" target="_blank" rel="noopener">來源</a><p>只留下用到的字，依授權規定改名為Backstage TC。</p></li>
+          <li><b>Inter</b><span>零件和鍵帽上的字</span><span>The Inter Project Authors</span><span>SIL OFL 1.1</span><a href="https://github.com/rsms/inter" target="_blank" rel="noopener">來源</a><p>只有印在模型上的字，沒有附上字體檔。</p></li>
+          <li><b>three.js r188</b><span>3D畫面</span><span>three.js authors</span><span>MIT</span><a href="https://threejs.org" target="_blank" rel="noopener">來源</a><p>沒有修改，和自己的程式打包在一起。</p></li>
+          <li><b>meshoptimizer</b><span>讀取壓縮過的模型</span><span>Arseny Kapoulkine</span><span>MIT</span><a href="https://github.com/zeux/meshoptimizer" target="_blank" rel="noopener">來源</a><p>沒有修改，使用three.js附的版本。</p></li>
+        </ul>
+        <p class="tail">授權全文和設計參考列在<a href="https://github.com/guogeng-lo/os-backstage/blob/main/THIRD_PARTY_NOTICES.md" data-file="notices" target="_blank" rel="noopener">THIRD_PARTY_NOTICES.md</a>。</p>
+      </section>
+    </article>
+    <p id="end"><span>© 2026 guogeng-lo</span></p>
+  </div>
+</dialog>
+
+<script src="shared/icons.js"></script>
+<script src="shared/dom.js"></script>
+<script src="shared/lab.js"></script>
+<script src="task1/scheduler.js"></script>
+<script src="task1/explain.js"></script>
+<script src="task1/view.js"></script>
+<script src="shared/sounds.js"></script>
+<script src="shared/sound.js"></script>
+<script src="shared/guide.js"></script>
+<script src="intro/story.js"></script>
+<script src="task1/story.js"></script>
+<script src="task2/sync.js"></script>
+<script src="task2/view.js"></script>
+<script src="task2/story.js"></script>
+<script src="task2/deadlock.js"></script>
+<script src="task2/deadlock-view.js"></script>
+<script src="task2/deadlock-story.js"></script>
+<script src="task3/paging.js"></script>
+<script src="task3/view.js"></script>
+<script src="task3/story.js"></script>
+<script src="shared/measure.js"></script>
+<script src="shared/about.js"></script>
+<script src="shared/app.js"></script>
+</body>
+</html>

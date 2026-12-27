@@ -164,7 +164,7 @@ function tell(say, note) {
   $('#talk').classList.add('fresh');
 }
 function offer(...buttons) {
-  const list = buttons.filter(Boolean).map(item => el('button', { class: item.quiet ? 'quiet' : item.choice ? 'choice' : 'main', disabled: Boolean(item.off), onclick: item.act, 'aria-expanded': item.open === undefined ? null : String(item.open) }, item.icon ? icon(item.icon) : null, item.text, item.open === undefined ? null : icon('down')));
+  const list = buttons.filter(Boolean).map(item => el('button', { class: item.quiet ? 'quiet' : item.choice ? 'choice' + (item.on ? ' on' : '') : 'main', 'aria-pressed': item.on === undefined ? null : String(Boolean(item.on)), disabled: Boolean(item.off), onclick: item.act, 'aria-expanded': item.open === undefined ? null : String(item.open) }, item.icon ? icon(item.icon) : null, item.text, item.open === undefined ? null : icon('down')));
   $('#acts').replaceChildren(...list);
   if (buttons.some(item => item && item.next)) guide.ended = true;
   $('#guide').classList.toggle('stack', list.length > 2);
@@ -212,6 +212,7 @@ function toStep(index, jump) {
   Object.assign(table.state, { lift: null, held: null, leap: null });
   $('#orders').hidden = $('#causes').hidden = true;
   if (app.scene.setParcels) app.scene.setParcels([]);
+  app.scene.setFilm(null);
   app.scene.hover(null);
   const step = guide.step;
   paintNav();
@@ -389,7 +390,7 @@ function statusOf(job) {
   if (state.plan.at(time) === job.id) return '正在做';
   return '等了' + Math.floor(state.plan.waited(job.id, time)) + '秒';
 }
-const DESK = ['near', 'table', 'rows', 'count', 'keys', 'pair', 'page'];
+const DESK = ['near', 'table', 'rows', 'count', 'keys', 'pair', 'page', 'film', 'flow'];
 function paintPins() {
   if (!app.scene) return;
   const state = table.state;

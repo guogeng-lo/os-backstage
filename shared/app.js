@@ -3,7 +3,8 @@ const STATIONS = {
   cpu: { ask: ['三個工作同時開始，', '誰該先做？'], part: 'pumpFar', lean: 'leanCpu', at: 'cpuTop', hint: 'CPU，一次做一個' },
   sync: { ask: ['明明加了兩次，', '為什麼結果只有1？'], part: 'ramFar', lean: 'leanSync', at: 'ramTop', hint: '共用的計數器 0' },
   lock: {},
-  page: { ask: ['多給一格記憶體，', '反而可能更慢？'], part: 'ssdFar', lean: 'leanPage', pose: 'labPage', at: 'ssdTop', hint: '放不下的先搬到這裡' }
+  page: { ask: ['多給一格記憶體，', '反而可能更慢？'], part: 'ssdFar', lean: 'leanPage', pose: 'labPage', at: 'ssdTop', hint: '放不下的先搬到這裡' },
+  stream: { ask: ['影片又在轉圈圈，', '電腦是壞了嗎？'], part: null, lean: 'leanFilm', at: 'screen', hint: '影片又停住了', film: true, lab: false }
 };
 const ASK = ['同時開啟好幾個程式，', '電腦怎麼知道該先做哪一個？'];
 const SCREEN_JOBS = [{ id: 'P1', arrival: 0, burst: 24 }, { id: 'P2', arrival: 0, burst: 3 }, { id: 'P3', arrival: 0, burst: 3 }];
@@ -11,9 +12,18 @@ const SCREEN_STORY = simulateSchedule(SCREEN_JOBS, { algo: 'FCFS' });
 
 const smoothstep = t => t * t * (3 - 2 * t);
 
-const ROUTE = { intro: '打開主機', cpu: '開始第1站', sync: '接著看第2站', page: '接著看第3站' };
-const CALLED = { intro: '認識主機', cpu: '第1站', sync: '第2站', lock: '死結', page: '第3站' };
+const ROUTE = { intro: '打開主機', cpu: '開始第1站', sync: '接著看第2站', page: '接著看第3站', stream: '接著看第4站' };
+const CALLED = { intro: '認識主機', cpu: '第1站', sync: '第2站', lock: '死結', page: '第3站', stream: '第4站' };
 const LINE = Object.keys(CALLED);
+const CHAPTERS = [
+  { no: '0', station: 'intro', name: '認識主機', about: 'CPU、記憶體、SSD在哪裡' },
+  { no: '1', station: 'cpu', name: '誰先執行', about: 'CPU排程' },
+  { no: '1+', station: 'cpu', name: '輪不到', about: '飢餓、輪流做', more: true, extra: true },
+  { no: '2', station: 'sync', name: '少算一次', about: '程序同步' },
+  { no: '2+', station: 'lock', name: '互相等', about: '死結', more: true },
+  { no: '3', station: 'page', name: '記憶體滿了', about: '頁面置換' },
+  { no: '4', station: 'stream', name: '影片轉圈圈', about: '暫存區' }
+];
 const PARTS = 6;
 const app = { lost: false, loaded: 0, wish: null, mode: 'home', station: null, camera: 'home', clock: 8, still: 0, patience: 2.5, pointing: null, done: {}, places: {}, from: {}, back: null, travel: false, spent: 0, scene: null };
 let schedule = null;
@@ -50,7 +60,28 @@ function setMode(mode, station) {
 
 function paintNav() {
   const extra = Boolean(app.mode === 'guide' && guide.step && guide.step.extra);
-  for (const button of all('#steps [data-station]')) button.setAttribute('aria-current', app.mode !== 'home' && button.dataset.station === app.station && ('extra' in button.dataset) === extra);
+  const here = app.mode === 'guide' ? CHAPTERS.find(item => item.station === app.station && Boolean(item.extra) === extra) : null;
+  for (const button of all('[data-chapter]')) button.setAttribute('aria-current', Boolean(here) && button.dataset.chapter === here.no);
+  if (here) $('#chapters .now').replaceChildren(el('i', {}, here.no), here.name);
+  $('#chapters').setAttribute('aria-label', '全部章節' + (here ? '，現在在' + here.name : ''));
+  for (const node of all('#map [data-done]')) node.hidden = !app.done[node.dataset.done];
+  fitNav();
+}
+function buildNav() {
+  const open = item => () => { $('#map').close(); openStation(item.station, { extra: Boolean(item.extra) }); };
+  const title = item => '第' + item.no[0] + '站' + (item.more ? '的延伸' : '') + '：' + item.about;
+  $('#steps').append(...CHAPTERS.map(item => el('button', { 'data-chapter': item.no, 'data-station': item.station, 'data-extra': Boolean(item.extra), class: item.more ? 'more' : null, title: item.no === '0' ? '打開主機：先認識電腦' : title(item), 'aria-label': item.no + '，' + item.name, onclick: open(item) }, el('i', {}, item.no), el('span', {}, item.name))));
+  $('#map ol').append(...CHAPTERS.map(item => el('li', { class: item.more ? 'more' : null }, el('button', { 'data-chapter': item.no, onclick: open(item) }, el('i', {}, item.no), el('b', {}, item.name), el('span', {}, item.about), item.more ? el('em', {}, '延伸') : el('small', { 'data-done': item.station, hidden: true }, '看完了')))));
+  $('#chapters').append(icon('down'));
+  $('#chapters').addEventListener('click', () => { $('#map').showModal(); $('#chapters').setAttribute('aria-expanded', 'true'); const here = $('#map [aria-current=true]'); if (here) here.focus(); });
+  $('#chapters').setAttribute('aria-expanded', 'false');
+  $('#map').addEventListener('close', () => $('#chapters').setAttribute('aria-expanded', 'false'));
+  $('#map').addEventListener('click', event => { if (event.target === $('#map')) $('#map').close(); });
+}
+function fitNav() {
+  const header = $('header');
+  header.classList.remove('tight');
+  if (header.scrollWidth > header.clientWidth) header.classList.add('tight');
 }
 
 function paintStart() {
@@ -59,7 +90,7 @@ function paintStart() {
   $('#start').classList.toggle('waiting', waiting);
   if (app.mode === 'lab') $('#to-lab').replaceChildren(icon('chevron'), app.back ? '回到' + CALLED[app.back] : '看教學');
   else $('#to-lab').textContent = '自由實驗';
-  $('#to-lab').hidden = app.mode === 'lab' && !app.scene;
+  $('#to-lab').hidden = (app.mode === 'lab' && !app.scene) || (app.mode === 'guide' && Boolean(STATIONS[app.station]) && STATIONS[app.station].lab === false);
 }
 
 function leaveGuide() {
@@ -69,6 +100,7 @@ function leaveGuide() {
   if (!app.scene) return;
   label([]);
   app.scene.setParcels([]);
+  app.scene.setFilm(null);
   app.scene.hover(null);
   Object.assign(table.state, { lift: null, held: null, leap: null });
 }
@@ -107,7 +139,7 @@ function openStation(name, how = {}) {
   setMode('guide', name);
   point(null);
   visit('?station=' + name);
-  const steps = () => ({ intro: introStory, cpu: cpuStory, sync: syncStory, lock: lockStory, page: pageStory })[name]();
+  const steps = () => ({ intro: introStory, cpu: cpuStory, sync: syncStory, lock: lockStory, page: pageStory, stream: streamStory })[name]();
   if (how.extra) { const list = place ? place.steps : steps(); openGuide(list, list.findIndex(step => step.extra)); }
   else if (place && (how.back || halfway)) resume(place);
   else openGuide(steps());
@@ -115,7 +147,7 @@ function openStation(name, how = {}) {
 }
 
 function openLab(wanted) {
-  const name = STATIONS[wanted] ? wanted : 'cpu';
+  const name = STATIONS[wanted] && STATIONS[wanted].lab !== false ? wanted : 'cpu';
   if (app.mode !== 'lab') app.back = app.mode === 'guide' && guide.step ? app.station : null;
   leaveGuide();
   setMode('lab', name);
@@ -188,6 +220,7 @@ function point(name) {
   if (!app.scene) return;
   app.scene.hover(name ? STATIONS[name].part : null);
   if (app.mode !== 'home') return;
+  app.scene.setFilm(name && STATIONS[name].film ? { n: 2, part: 1, load: 2, wait: true } : null);
   const camera = name ? STATIONS[name].lean : 'home';
   if (app.camera !== camera) { app.camera = camera; app.scene.go(camera, 1.1); }
 }
@@ -219,7 +252,7 @@ function sceneArea() {
   const low = $('#foot').offsetHeight;
   if (small) { const from = $('#hero-text').offsetTop + $('#hero-text').offsetHeight; const drop = h < 700 ? 0 : h * .03; return { x: 0, y: from + drop, w: w, h: Math.max(140, h - from - low - 6 + drop) }; }
   if (short()) return { x: w * .4, y: top * .6, w: w * .59, h: h - low - top * .6 };
-  const gap = document.body.classList.contains('bar') ? 0 : w / h < 1.7 ? .04 : .02;
+  const gap = document.body.classList.contains('bar') ? 0 : w / h < 1.7 ? .04 : .017;
   return { x: w * .375, y: top, w: w * .61, h: h - low - top - h * gap };
 }
 
@@ -230,6 +263,7 @@ function layout() {
   document.body.classList.toggle('tiny', narrow() && innerHeight < 660);
   if (app.scene) { app.scene.setLayout(narrow() ? 'tall' : 'wide'); app.scene.setRegion(sceneArea(), app.scene.fresh); }
   if (app.mode === 'lab' && labs[app.station]) labs[app.station].layout();
+  fitNav();
   fitOrders();
 }
 
@@ -267,6 +301,7 @@ function bind() {
   $('#hurry').addEventListener('click', skipMotion);
   $('#again').addEventListener('click', pressAgain);
   bindAbout();
+  buildNav();
   $('#prev').append(icon('chevron'));
   $('#brand').prepend(icon('home'));
   $('#brand').setAttribute('aria-label', 'OS：幕後，回首頁');
@@ -274,9 +309,8 @@ function bind() {
   $('#sound').addEventListener('click', toggleSound);
   $('#flag').addEventListener('pointerdown', event => { if (!guide.step.guessed) return; event.preventDefault(); $('#flag').focus({ preventScroll: true }); dragFlag(event, true); });
   $('#flag').addEventListener('keydown', event => { const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key]; if (!by || !guide.step.guessed) return; event.preventDefault(); event.stopPropagation(); setFlag(guide.flag + by); });
-  for (const button of all('[data-station]')) {
-    button.addEventListener('click', () => openStation(button.dataset.station, { extra: 'extra' in button.dataset }));
-    if (!button.closest('#stations')) continue;
+  for (const button of all('#stations [data-station]')) {
+    button.addEventListener('click', () => openStation(button.dataset.station));
     button.addEventListener('pointerenter', () => point(button.dataset.station));
     button.addEventListener('pointerleave', () => point(null));
     button.addEventListener('focus', () => point(button.dataset.station));

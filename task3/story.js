@@ -408,7 +408,7 @@ function pageStory() {
         names();
         tell('滿了要換掉誰，叫頁面置換（Page\u00a0Replacement）', '搬走最早進來的叫FIFO，搬走最久沒用的叫LRU。要是還有空格，就誰都不用搬。');
       }
-      free({ quiet: true, text: '從頭再玩', act: () => { picks = []; planned = []; mine = null; tries = []; toStep(0); } }, { quiet: true, text: '回首頁', act: goHome }, { quiet: true, icon: 'book', open: more, text: more ? '收起專有名詞' : '對照專有名詞', act: () => { this.show(!more); $('#acts [aria-expanded]').focus({ preventScroll: true }); } }, { text: '自己出題玩', act: () => openLab('page') });
+      free({ quiet: true, text: '從頭再玩', act: () => { picks = []; planned = []; mine = null; tries = []; toStep(0); } }, { quiet: true, icon: 'book', open: more, text: more ? '收起專有名詞' : '對照專有名詞', act: () => { this.show(!more); $('#acts [aria-expanded]').focus({ preventScroll: true }); } }, { choice: true, text: '自己出題玩', act: () => openLab('page') }, { text: '第4站：影片為什麼轉圈圈？', act: () => openStation('stream') });
     }
   };
 

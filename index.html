@@ -31,14 +31,8 @@
 
 <header>
   <button id="brand"><b>OS：幕後</b><span>作業系統互動模擬器</span></button>
-  <nav id="steps" aria-label="章節">
-    <button data-station="intro" title="打開主機：先認識電腦"><i>0</i>認識主機</button>
-    <button data-station="cpu" title="第1站：CPU排程"><i>1</i>誰先執行</button>
-    <button data-station="cpu" data-extra title="第1站的延伸：短的一直來、大家輪流做"><i>1+</i>輪不到</button>
-    <button data-station="sync" title="第2站：程序同步"><i>2</i>少算一次</button>
-    <button data-station="lock" title="第2站的延伸：死結"><i>2+</i>互相等</button>
-    <button data-station="page" title="第3站：頁面置換"><i>3</i>記憶體滿了</button>
-  </nav>
+  <nav id="steps" aria-label="章節"></nav>
+  <button id="chapters" aria-haspopup="dialog"><span class="now"></span><span class="all">全部章節</span></button>
   <nav id="labs" aria-label="自由實驗">
     <button data-lab="cpu"><i>1</i>CPU排程</button>
     <button data-lab="sync"><i>2</i>程序同步</button>
@@ -64,6 +58,7 @@
     <div><button data-station="cpu"><i>01</i><b>誰先執行？</b><span>CPU排程</span></button><button data-lab="cpu" aria-label="CPU排程，自己出題">自己出題</button></div>
     <div><button data-station="sync"><i>02</i><b>為什麼少算了一次？</b><span>程序同步</span></button><button data-lab="sync" aria-label="程序同步，自己出題">自己出題</button></div>
     <div><button data-station="page"><i>03</i><b>記憶體滿了怎麼辦？</b><span>頁面置換</span></button><button data-lab="page" aria-label="頁面置換，自己出題">自己出題</button></div>
+    <div><button data-station="stream"><i>04</i><b>影片為什麼轉圈圈？</b><span>暫存區</span></button></div>
   </div>
   </div>
 </main>
@@ -82,6 +77,8 @@
   <div class="lab-page" data-page="lock" hidden><div class="lab" id="lab-lock"></div></div>
   <div class="lab-page" data-page="page" hidden><div class="lab" id="lab-page"></div></div>
 </section>
+
+<dialog id="map" aria-label="全部章節"><ol></ol></dialog>
 
 <dialog id="about" aria-label="幕後製作、素材與授權">
   <div id="about-bar">
@@ -307,6 +304,8 @@
 <script src="task3/paging.js"></script>
 <script src="task3/view.js"></script>
 <script src="task3/story.js"></script>
+<script src="task4/buffer.js"></script>
+<script src="task4/story.js"></script>
 <script src="shared/measure.js"></script>
 <script src="shared/about.js"></script>
 <script src="shared/app.js"></script>

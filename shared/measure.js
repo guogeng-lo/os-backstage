@@ -21,6 +21,7 @@ function measure(loaded, rounds) {
     tries++;
     if (guide.unset) setFlag(20);
     if (guide.sortable) reorder(['P2', 'P3', 'P1']);
+    if (step.walk) { step.walk(); return; }
     if (step.open) {
       const turns = station === 'page' ? ['slot1'] : step.name === '不用鎖得到2' ? 'AAABBB' : 'AB';
       const who = turns[turn++ % turns.length];
@@ -29,7 +30,7 @@ function measure(loaded, rounds) {
       return;
     }
     if (step.move && !step.found) { step.move(2); step.judge(); return; }
-    const right = all('#acts button').find(node => node.textContent.includes('多給一格')) || all('#acts .choice:not([disabled])').find(node => ['SSD', '一樣第30秒', '影片', '延伸', '2秒', '2種', '管到寫回', '最久沒用', '反而更多', '不會，會', '大家都先'].some(word => node.textContent.includes(word)));
+    const right = all('#acts button').find(node => node.textContent.includes('多給一格')) || all('#acts .choice:not([disabled])').find(node => ['SSD', '一樣第30秒', '影片', '延伸', '2秒', '2種', '管到寫回', '最久沒用', '反而更多', '不會，會', '大家都先', '在等下一段'].some(word => node.textContent.includes(word)));
     (right || $('#acts .main')).click();
   };
   const start = name => { station = name; seen = null; openStation(name); };
@@ -54,7 +55,7 @@ function measure(loaded, rounds) {
     const text = ['顯示卡：' + (info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '未知'),
       '畫面：' + innerWidth + '×' + innerHeight + '，倍率' + trim(app.scene.ratio),
       '從打開網頁到可以操作：' + trim(loaded / 1000) + '秒；可以操作之後，隔' + Math.round(first.ran - loaded) + '毫秒畫下一格；首頁後來最久的一格是' + Math.round(opening) + '毫秒（這三個都不算進下面）',
-      '打開主機到第3站：平均' + fps(frames) + ' FPS，最慢1%是' + fps(slowest.slice(0, Math.max(1, Math.round(frames.length / 100)))) + ' FPS',
+      '打開主機到第4站：平均' + fps(frames) + ' FPS，最慢1%是' + fps(slowest.slice(0, Math.max(1, Math.round(frames.length / 100)))) + ' FPS',
       '超過33.4毫秒的有' + stuck.length + '次' + (rounds > 1 ? '，第1輪' + stuck.filter(item => item.round === 1).length + '次，第2輪' + stuck.filter(item => item.round === 2).length + '次' : '') + (stuck.length ? '：' : ''),
       ...slowest.slice(0, Math.min(12, stuck.length)).map(item => '　' + (rounds > 1 ? '第' + item.round + '輪，' : '') + '第' + trim(item.at / 1000) + '秒，' + item.step + '，這格' + trim(item.ms) + '毫秒，其中自己的程式' + trim(item.spent) + '毫秒，' + blame(item)),
       '每一步的FPS：' + names.map(name => name + ' ' + fps(frames.filter(item => item.step === name))).join('、')].join('\n');
@@ -76,8 +77,8 @@ function measure(loaded, rounds) {
     idle = waiting ? idle + 1 : 0;
     if (guide.index === guide.steps.length - 1 && idle > 40) {
       idle = 0;
-      if (station === 'page') { if (round === rounds) { show(); return; } round++; station = null; goHome(); start('intro'); requestAnimationFrame(step); return; }
-      start({ intro: 'cpu', cpu: 'sync', sync: 'lock', lock: 'page' }[station]);
+      if (station === 'stream') { if (round === rounds) { show(); return; } round++; station = null; goHome(); start('intro'); requestAnimationFrame(step); return; }
+      start({ intro: 'cpu', cpu: 'sync', sync: 'lock', lock: 'page', page: 'stream' }[station]);
     } else if (idle > 40) {
       idle = 0;
       act();

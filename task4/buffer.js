@@ -59,19 +59,22 @@ function simulateBuffer(setup) {
 function replayBuffer(ops, slots, total) {
   const tray = new Array(slots).fill(null);
   const steps = [];
-  let write = 0, read = 0, count = 0, got = 0, last = null;
-  for (const op of ops) {
-    const step = { op: op, second: steps.length + 1, had: tray.slice(), read: read, write: write, play: null, from: null, link: 'idle', got: null, to: null, over: null };
+  let write = 0, read = 0, count = 0, got = 0, last = null, thirsty = false, blocked = false;
+  function act(op, auto) {
+    const step = { op: op, auto: Boolean(auto), second: steps.length + 1, had: tray.slice(), read: read, write: write, play: null, from: null, link: 'idle', got: null, to: null, over: null };
     if (op === 'get') {
-      if (count > 0) {
+      thirsty = count === 0;
+      if (thirsty) step.play = 'wait';
+      else {
         step.play = last = tray[read];
         step.from = read;
         tray[read] = null;
         read = (read + 1) % slots;
         count--;
-      } else step.play = 'wait';
+      }
     } else if (got === total) step.link = 'rest';
     else if (count < slots || op === 'force') {
+      blocked = false;
       step.link = 'down';
       step.got = ++got;
       step.to = write;
@@ -79,12 +82,22 @@ function replayBuffer(ops, slots, total) {
       tray[write] = got;
       write = (write + 1) % slots;
       if (step.over === null) count++;
-    } else step.link = 'full';
+    } else {
+      blocked = true;
+      step.link = 'full';
+    }
+    step.playing = thirsty ? 'wait' : null;
+    step.blocked = blocked;
     step.tray = tray.slice();
     step.count = count;
     step.shown = last;
     step.next = got < total ? got + 1 : null;
     steps.push(step);
+  }
+  for (const op of ops) {
+    act(op);
+    if (thirsty && count > 0) act('get', true);
+    else if (blocked && count < slots) act('put', true);
   }
   return { steps: steps };
 }

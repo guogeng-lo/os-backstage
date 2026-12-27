@@ -1,0 +1,405 @@
+/*! OS：幕後 | Copyright (c) 2026 guogeng-lo | 保留所有權利，見LICENSE.txt */
+const fs = require('fs');
+const path = require('path');
+const { simulateSchedule, simulateManual, checkJobs } = require('../task1/scheduler.js');
+const { explainStep, explainPick } = require('../task1/explain.js');
+const sync = require('../task2/sync.js');
+const deadlock = require('../task2/deadlock.js');
+const paging = require('../task3/paging.js');
+const fixtures = require('./fixtures.json');
+
+const rows = [];
+const refused = calls => calls.filter(call => {
+  try {
+    call();
+    return false;
+  } catch (error) {
+    return error instanceof RangeError;
+  }
+}).length;
+const show = value => (typeof value === 'string' ? value : JSON.stringify(value));
+
+function check(task, name, input, expected, actual) {
+  const pass = JSON.stringify(expected) === JSON.stringify(actual);
+  rows.push({ task: task, name: name, input: input, expected: show(expected), actual: show(actual), pass: pass });
+}
+
+const round = number => Math.round(number * 100) / 100;
+const makeJobs = list => list.map((item, i) => ({ id: 'P' + (i + 1), arrival: item[0], burst: item[1] }));
+const waiting = (list, options) => round(simulateSchedule(makeJobs(list), options).avgWaiting);
+const gantt = result => result.segments.map(s => (s.type === 'run' ? s.id : s.type) + '[' + s.start + '-' + s.end + ']').join(' ');
+const faults = (pages, frames, algo) => paging.simulatePaging(pages, frames, algo).faults;
+const list = text => paging.parseReference(text).pages;
+
+const three = [[0, 24], [0, 3], [0, 3]];
+const four = [[0, 8], [1, 4], [2, 9], [3, 5]];
+check(1, 'FCFS平均等待', 'P1(0,24) P2(0,3) P3(0,3)', 17, waiting(three, { algo: 'FCFS' }));
+check(1, 'SJF平均等待', 'P1(0,24) P2(0,3) P3(0,3)', 3, waiting(three, { algo: 'SJF' }));
+check(1, 'RR平均等待，Quantum=4', 'P1(0,24) P2(0,3) P3(0,3)', 5.67, waiting(three, { algo: 'RR', quantum: 4 }));
+check(1, 'SJF（不可搶先）平均等待', 'P1(0,8) P2(1,4) P3(2,9) P4(3,5)', 7.75, waiting(four, { algo: 'SJF' }));
+check(1, 'SRTF（可搶先）平均等待', 'P1(0,8) P2(1,4) P3(2,9) P4(3,5)', 6.5, waiting(four, { algo: 'SRTF' }));
+const course = [[0, 7], [2, 4], [4, 1], [5, 4]];
+const four20 = [[0, 53], [0, 17], [0, 68], [0, 24]];
+check(1, '經典例題，SJF（不可搶先）', 'P1(0,7) P2(2,4) P3(4,1) P4(5,4)', 4, waiting(course, { algo: 'SJF' }));
+check(1, '經典例題，SRTF（可搶先）', 'P1(0,7) P2(2,4) P3(4,1) P4(5,4)', 3, waiting(course, { algo: 'SRTF' }));
+check(1, '經典例題，RR，Quantum=20', 'P1(0,53) P2(0,17) P3(0,68) P4(0,24)', 73, waiting(four20, { algo: 'RR', quantum: 20 }));
+check(1, 'Quantum很大的時候，RR就跟FCFS一樣', 'P1(0,53) P2(0,17) P3(0,68) P4(0,24)，Quantum=100', waiting(four20, { algo: 'FCFS' }), waiting(four20, { algo: 'RR', quantum: 100 }));
+check(1, '同時到達：新來的先排', 'P1(0,4) P2(2,3)，RR，Quantum=2', 2, waiting([[0, 4], [2, 3]], { algo: 'RR', quantum: 2, newFirst: true }));
+check(1, '同時到達：換下來的先排', 'P1(0,4) P2(2,3)，RR，Quantum=2', 1, waiting([[0, 4], [2, 3]], { algo: 'RR', quantum: 2, newFirst: false }));
+check(1, 'CPU閒置要畫出來', 'P1(2,3)，FCFS', 'idle[0-2] P1[2-5]', gantt(simulateSchedule(makeJobs([[2, 3]]), { algo: 'FCFS' })));
+check(1, '切換成本只算在不同Process之間', 'P1(0,3) P2(0,2)，RR，Quantum=2，成本1', 'P1[0-2] switch[2-3] P2[3-5] switch[5-6] P1[6-7]',
+  gantt(simulateSchedule(makeJobs([[0, 3], [0, 2]]), { algo: 'RR', quantum: 2, switchCost: 1 })));
+
+check(1, '不合理的輸入會擋下來', 'P1(0,0) P2(-1,3)，RR，Quantum=0', ['P1 burst', 'P2 arrival', 'quantum'],
+  checkJobs(makeJobs([[0, 0], [-1, 3]]), { algo: 'RR', quantum: 0 }).map(problem => (problem.id ? problem.id + ' ' : '') + problem.field));
+
+check(1, 'SRTF：切換途中有更短的工作抵達', 'P1(0,1) P2(0,8) P3(2,1)，SRTF，成本2',
+  'P1[0-1] switch[1-3] switch[3-5] P3[5-6] switch[6-8] P2[8-16]',
+  gantt(simulateSchedule(makeJobs([[0, 1], [0, 8], [2, 1]]), { algo: 'SRTF', switchCost: 2 })));
+check(1, 'SRTF：執行中的一定是剩餘時間最短的', '300題SRTF，成本0到3，檢查每一格', 0, (() => {
+  let broken = 0;
+  for (const item of fixtures.schedules.filter(one => one.algo === 'SRTF')) {
+    for (const step of simulateSchedule(item.jobs, item).steps) {
+      if (step.running !== null && step.queue.some(id => step.left[id] < step.left[step.running])) broken++;
+    }
+  }
+  return broken;
+})());
+check(1, '每個工作執行的時間加起來等於Burst', '1200題隨機排程', 0, (() => {
+  let broken = 0;
+  for (const item of fixtures.schedules) {
+    const result = simulateSchedule(item.jobs, item);
+    for (const job of item.jobs) {
+      const ran = result.segments.filter(one => one.type === 'run' && one.id === job.id).reduce((sum, one) => sum + one.end - one.start, 0);
+      if (ran !== job.burst) broken++;
+    }
+  }
+  return broken;
+})());
+const good = makeJobs([[0, 2], [0, 2]]);
+check(1, '會讓模擬停不下來的輸入要直接拒絕', '切換成本-1、0.5、11；ID重複；Arrival=1.5；Burst=0；沒有工作；9個工作；不存在的演算法；Quantum=0', 10, refused([
+  () => simulateSchedule(good, { algo: 'FCFS', switchCost: -1 }),
+  () => simulateSchedule(good, { algo: 'FCFS', switchCost: 0.5 }),
+  () => simulateSchedule(good, { algo: 'FCFS', switchCost: 11 }),
+  () => simulateSchedule([good[0], good[0]], { algo: 'FCFS' }),
+  () => simulateSchedule(makeJobs([[1.5, 2]]), { algo: 'FCFS' }),
+  () => simulateSchedule(makeJobs([[0, 0]]), { algo: 'FCFS' }),
+  () => simulateSchedule([], { algo: 'FCFS' }),
+  () => simulateSchedule(makeJobs(new Array(9).fill([0, 1])), { algo: 'FCFS' }),
+  () => simulateSchedule(good, { algo: 'ABC' }),
+  () => simulateSchedule(good, { algo: 'RR', quantum: 0 })
+]));
+check(1, '最大的輸入也跑得完', '8個工作各99，RR，Quantum=1，成本10', { total: 8702, switches: 791 }, (() => {
+  const result = simulateSchedule(makeJobs(new Array(8).fill([0, 99])), { algo: 'RR', quantum: 1, switchCost: 10 });
+  return { total: result.total, switches: result.switches };
+})());
+check(1, '重複執行結果一樣，也不會改到輸入', 'P1(0,8) P2(1,4) P3(2,9) P4(3,5)，SRTF', true, (() => {
+  const jobs = makeJobs(four);
+  const before = JSON.stringify(jobs);
+  const one = JSON.stringify(simulateSchedule(jobs, { algo: 'SRTF', switchCost: 1 }));
+  const two = JSON.stringify(simulateSchedule(jobs, { algo: 'SRTF', switchCost: 1 }));
+  return one === two && JSON.stringify(jobs) === before;
+})());
+
+check(1, '工作名稱和JavaScript內建的名稱一樣也不會算錯', 'constructor(0,3) __proto__(1,2) toString(2,1)，SRTF，成本1', true, (() => {
+  const names = ['constructor', '__proto__', 'toString'];
+  const jobs = makeJobs([[0, 3], [1, 2], [2, 1]]);
+  const numbers = result => result.rows.map(row => [row.finish, row.turnaround, row.waiting, row.response]);
+  const normal = simulateSchedule(jobs, { algo: 'SRTF', switchCost: 1 });
+  const odd = simulateSchedule(jobs.map((job, i) => Object.assign({}, job, { id: names[i] })), { algo: 'SRTF', switchCost: 1 });
+  return JSON.stringify(numbers(normal)) === JSON.stringify(numbers(odd));
+})());
+
+const followManual = item => {
+  const target = simulateSchedule(item.jobs, item);
+  const rules = { switchCost: item.switchCost };
+  const picks = [];
+  let result = simulateManual(item.jobs, picks, rules);
+  while (result.pending !== null) {
+    const step = target.steps[result.pending.time];
+    picks.push(step.running !== null ? step.running : step.next);
+    result = simulateManual(item.jobs, picks, rules);
+  }
+  return JSON.stringify([result.rows, result.total, result.segments]) === JSON.stringify([target.rows, target.total, target.segments]);
+};
+check(1, '自己排：照FCFS、SJF、SRTF的選法排，結果要一樣', '1200題裡的FCFS、SJF、SRTF，切換成本0到3', 0,
+  fixtures.schedules.filter(item => item.algo !== 'RR').filter(item => !followManual(item)).length);
+check(1, '自己排：切換成本2，排成P2→P3→P1要和SJF一樣', '(0,24) (0,3) (0,3)', [5, 5], [
+  simulateManual(makeJobs([[0, 24], [0, 3], [0, 3]]), ['P2', 'P3'], { switchCost: 2 }).avgWaiting,
+  simulateSchedule(makeJobs([[0, 24], [0, 3], [0, 3]]), { algo: 'SJF', switchCost: 2 }).avgWaiting
+]);
+check(1, '說明文字：RR時間用完又剛好有人來，不能說沒有人在排隊', '(0,4) (2,3) Q=2，舊的先排', { queue: ['P2'], wrong: false }, (() => {
+  const setup = { jobs: makeJobs([[0, 4], [2, 3]]), algo: 'RR', quantum: 2, newFirst: false };
+  const result = simulateSchedule(setup.jobs, setup);
+  const words = explainStep(result, 2, setup);
+  return { queue: result.steps[2].queue, wrong: (words.title + words.why).includes('沒有人在排隊') };
+})());
+check(1, '說明文字：已經在做的，不能寫得像還在排隊', '1200題的每一次挑人', { wrong: 0, last: '剛才只剩P1在等，現在輪到它。' }, (() => {
+  let wrong = 0;
+  for (const item of fixtures.schedules) {
+    simulateSchedule(item.jobs, item).steps.forEach(step => {
+      const pick = step.events.find(event => event.type === 'pick');
+      if (!pick) return;
+      const words = explainPick(pick, step, item);
+      const others = pick.from.filter(id => id !== pick.id);
+      if (/排隊的只有|不用等/.test(words) && item.jobs.find(job => job.id === pick.id).arrival !== step.time) wrong++;
+      if (/剛才只剩/.test(words) && others.length > 0) wrong++;
+      if (step.queue.includes(pick.id) || !words.includes(pick.id)) wrong++;
+    });
+  }
+  const jobs = makeJobs([[0, 24], [0, 3], [0, 3]]);
+  const end = simulateSchedule(jobs, { algo: 'SJF' }).steps[6];
+  return { wrong: wrong, last: explainPick(end.events.find(event => event.type === 'pick'), end, { jobs: jobs, algo: 'SJF' }) };
+})());
+check(1, '說明文字：說沒有人在排隊的時候，隊伍一定是空的', '1200題的每一步', 0, (() => {
+  let wrong = 0;
+  for (const item of fixtures.schedules) {
+    const result = simulateSchedule(item.jobs, item);
+    result.steps.forEach((step, time) => {
+      if (step.events.length === 0) return;
+      const words = explainStep(result, time, item);
+      if ((words.title + words.why).includes('沒有人在排隊') && step.queue.length > 0) wrong++;
+      if (/undefined|null|NaN/.test(words.title + words.why)) wrong++;
+    });
+  }
+  return wrong;
+})());
+check(1, '自己排：輪到使用者決定時會停下來', 'P1(0,8) P2(1,4)，還沒選', { time: 1, options: ['P1', 'P2'], running: 'P1' }, simulateManual(makeJobs([[0, 8], [1, 4]]), []).pending);
+
+const play = (mode, order) => sync.replaySync({ mode: mode }, order.split('').map(Number));
+const last = result => result.steps[result.steps.length - 1].state.counter;
+const free = sync.listSyncOrders({ mode: 'none' });
+const locked = sync.listSyncOrders({ mode: 'mutex' });
+check(2, '一個做完再換另一個', '無鎖，順序111222', 2, last(play('none', '111222')));
+check(2, 'Lost Update', '無鎖，順序121212', 1, last(play('none', '121212')));
+check(2, '指出被蓋掉的是誰', '無鎖，順序121212的最後一步', { thread: 2, before: 1, value: 1, same: true, lost: [1] }, (() => {
+  const event = play('none', '121212').steps[6].event;
+  return { thread: event.thread, before: event.before, value: event.value, same: event.same, lost: event.lost };
+})());
+check(2, '所有交錯的結果', '無鎖，兩個Thread各加一次', { 1: 18, 2: 2 }, sync.countSyncResults(free));
+check(2, '結果是1，就一定有STORE蓋掉別人', '無鎖，20種交錯', 20, free.filter(result => result.lost === (result.counter === 1)).length);
+check(2, 'Mutex：對方要排隊', 'Mutex，順序112', { result: 'wait', owner: 1, queue: [2] }, (() => {
+  const step = play('mutex', '112').steps[3];
+  return { result: step.event.result, owner: step.event.owner, queue: step.state.queue };
+})());
+check(2, 'Mutex：交還後交給排隊的人', 'Mutex，順序112111222', 2, last(play('mutex', '112111222')));
+check(2, 'Mutex：所有走法都得到2', 'Mutex，兩個Thread各加一次', { 2: 10 }, sync.countSyncResults(locked));
+check(2, '同時只有一個Thread在臨界區', 'Mutex，10種走法的每一步', 0, (() => {
+  let broken = 0;
+  for (const result of locked) {
+    for (const step of sync.replaySync({ mode: 'mutex' }, result.order).steps) {
+      const inside = step.state.threads.filter(thread => !thread.waiting && thread.pc >= 1 && thread.pc <= 4);
+      if (inside.length > 1 || (inside.length === 1 && step.state.lock !== inside[0].id)) broken++;
+    }
+  }
+  return broken;
+})());
+check(2, '只鎖讀取或只鎖寫回，都還是會少算', '兩種鎖法，列出所有走法，看有沒有得到1的', [true, true], ['load', 'store'].map(mode => sync.countSyncResults(sync.listSyncOrders({ mode: mode }))[1] > 0));
+check(2, '只鎖一半的時候，得到1的走法都是第二個人讀得太早', '兩種鎖法的所有走法', 0, ['load', 'store'].flatMap(mode => sync.listSyncOrders({ mode: mode }).map(result => {
+  const events = sync.replaySync({ mode: mode }, result.order).steps.slice(1).map(step => step.event.operation);
+  const secondLoad = events.indexOf('LOAD', events.indexOf('LOAD') + 1);
+  return (result.counter === 1) === (secondLoad < events.indexOf('STORE'));
+})).filter(same => !same).length);
+check(2, '排隊中的Thread不能執行', 'Mutex，順序1122', 3, play('mutex', '1122').error);
+check(2, '倒帶不會改到之前的狀態', '無鎖，順序121212，看第0步', { counter: 0, registers: [null, null] }, (() => {
+  const first = play('none', '121212').steps[0].state;
+  return { counter: first.counter, registers: first.threads.map(thread => thread.register) };
+})());
+check(2, '各加兩次時的最小值與最大值', '無鎖，924種交錯', [2, 4], (() => {
+  const values = sync.listSyncOrders({ mode: 'none', loops: 2 }).map(result => result.counter);
+  return [Math.min(...values), Math.max(...values)];
+})());
+
+check(2, '不合理的設定要直接拒絕', '不存在的模式；Thread=1、5；次數=0、1.5', 5, refused([
+  () => sync.createSync({ mode: 'spin' }),
+  () => sync.createSync({ mode: 'none', threads: 1 }),
+  () => sync.createSync({ mode: 'none', threads: 5 }),
+  () => sync.createSync({ mode: 'none', loops: 0 }),
+  () => sync.createSync({ mode: 'none', loops: 1.5 })
+]));
+check(2, '交錯太多就停下來', '無鎖，兩個Thread各加3次，共48620種', 1, refused([() => sync.listSyncOrders({ mode: 'none', loops: 3 })]));
+check(2, '做完之後再按不會有反應', '無鎖，順序1112221', 6, play('none', '1112221').error);
+
+const belady = list('1,2,3,4,1,2,5,1,2,3,4,5');
+const book = list('7,0,1,2,0,3,0,4,2,3,0,3,2,1,2,0,1,7,0,1');
+const counts = (pages, frames) => ['FIFO', 'LRU', 'OPT', 'CLOCK'].map(algo => algo + ' ' + faults(pages, frames, algo)).join('、');
+const ring = (count, flips = 0) => Array.from({ length: count }, (_, i) => (flips >> i & 1 ? [(i + 1) % count, i] : [i, (i + 1) % count]));
+const everyRing = [2, 3, 4].flatMap(count => Array.from({ length: 2 ** count }, (_, flips) => ({ count: count, flips: flips, plans: ring(count, flips) })));
+const lockRun = (rule, order, plans = ring(2)) => deadlock.replayLocks({ rule: rule, plans: plans }, order.split('').map(Number)).steps;
+const lockEnd = steps => steps[steps.length - 1].state;
+check(4, '一個人把兩把都拿齊再換人', '沒有規定，A先1號再2號、B先2號再1號，順序111222', { done: true, stuck: false }, (() => {
+  const state = lockEnd(lockRun('own', '111222'));
+  return { done: deadlock.isLocksDone(state), stuck: deadlock.isLocksStuck(state) };
+})());
+check(4, '一人先拿一把，互相等', '同一題，順序1212', { stuck: true, cycle: [1, 2] }, (() => {
+  const state = lockEnd(lockRun('own', '1212'));
+  return { stuck: deadlock.isLocksStuck(state), cycle: deadlock.findWaitCycle(state) };
+})());
+check(4, '列出全部走法', '兩個人，沒有規定', { orders: 8, stuck: 4 }, (() => {
+  const all = deadlock.exploreLocks({ rule: 'own', plans: ring(2) });
+  return { orders: all.orders, stuck: all.stuckOrders };
+})());
+check(4, '大家都先拿號碼小的，一種都不會卡住', '兩個人，全部走法', { orders: 6, stuck: 0 }, (() => {
+  const all = deadlock.exploreLocks({ rule: 'same', plans: ring(2) });
+  return { orders: all.orders, stuck: all.stuckOrders };
+})());
+check(4, '圍成一圈才會卡住：只要有一個人方向不一樣就不會', '2到4個人，每個人的順序都試過對調，共28種，不符合的', 0,
+  everyRing.filter(item => (deadlock.exploreLocks({ rule: 'own', plans: item.plans }).stuck > 0) !== (item.flips === 0 || item.flips === 2 ** item.count - 1)).length);
+check(4, '五種規定都不會全部卡住', '上面28種，各自走完全部的狀態，卡住的', 0,
+  ['same', 'all', 'back', 'bank', 'watch'].flatMap(rule => everyRing.filter(item => deadlock.exploreLocks({ rule: rule, plans: item.plans }).stuck > 0)).length);
+check(4, '拿不到就放回去，可能會一直重來', '兩個人，各種規定會不會繞圈', { own: false, same: false, all: false, back: true, bank: false, watch: false },
+  Object.fromEntries(['own', 'same', 'all', 'back', 'bank', 'watch'].map(rule => [rule, deadlock.exploreLocks({ rule: rule, plans: ring(2) }).loops])));
+check(4, '避免：鎖空著也可能先不給', '給之前先算，三個人各拿一把，順序123', { result: 'wait', owner: null, lock: null, safe: true }, (() => {
+  const step = lockRun('bank', '123', ring(3))[3];
+  return { result: step.event.result, owner: step.event.owner, lock: step.state.owners[2], safe: deadlock.isLocksSafe(step.state) };
+})());
+check(4, '偵測、復原：圍成一圈就讓一個人退回起點', '卡住了再退回，兩個人，順序1212', { result: 'recover', cycle: [1, 2], freed: [1], given: [{ thread: 1, locks: [1] }] }, (() => {
+  const event = lockRun('watch', '1212')[4].event;
+  return { result: event.result, cycle: event.cycle, freed: event.freed, given: event.given };
+})());
+check(4, '活鎖：一直互相讓，一直在動卻沒有人做完', '拿不到就先放回去，兩個人，順序1211221122', { back: 4, done: false, stuck: false, work: 0 }, (() => {
+  const run = deadlock.replayLocks({ rule: 'back', plans: [[0, 1], [1, 0]] }, [1, 2, 1, 1, 2, 2, 1, 1, 2, 2]);
+  const last = run.steps[run.steps.length - 1].state, events = run.steps.slice(1).map(step => step.event);
+  return { back: events.filter(event => event.result === 'back').length, done: deadlock.isLocksDone(last), stuck: deadlock.isLocksStuck(last), work: events.filter(event => event.operation === 'WORK').length };
+})());
+check(4, '一把鎖最多在一個人手上，兩把都有才能做事', '900題隨機順序的每一步，不符合的', 0, (() => {
+  let broken = 0;
+  for (const item of fixtures.locks) {
+    const { steps } = deadlock.replayLocks(item, item.expected.order);
+    steps.slice(1).forEach((step, i) => {
+      const { event } = step;
+      if (event.operation === 'WORK' && event.locks.some(lock => steps[i].state.owners[lock] !== event.thread)) broken++;
+      if (event.result === 'got' && event.locks.some(lock => steps[i].state.owners[lock] !== null)) broken++;
+      if (item.rule === 'bank' && !deadlock.isLocksSafe(step.state)) broken++;
+    });
+  }
+  return broken;
+})());
+check(4, '不合理的設定要直接拒絕', '沒有這種規定；1個人、5個人；兩次都拿同一把；沒有這個號碼', 5, refused([
+  () => deadlock.createLocks({ rule: 'nothing', plans: ring(2) }),
+  () => deadlock.createLocks({ rule: 'own', plans: [[0, 1]] }),
+  () => deadlock.createLocks({ rule: 'own', plans: ring(5) }),
+  () => deadlock.createLocks({ rule: 'own', plans: [[0, 0], [1, 0]] }),
+  () => deadlock.createLocks({ rule: 'own', plans: [[0, 2], [1, 0]] })
+]));
+check(4, '和另一套獨立寫的Python逐步比對', '900題隨機順序，六種規定、2到4個人，不一致的題數', 0, fixtures.locks.filter(item => {
+  const { steps, error } = deadlock.replayLocks(item, item.expected.order);
+  const log = steps.slice(1).map(step => [step.state.owners, step.state.queue.slice().sort()]);
+  const done = lockEnd(steps).threads.filter(thread => thread.pc === (item.rule === 'all' ? 2 : 3)).map(thread => thread.id);
+  return error !== null || JSON.stringify([log, done]) !== JSON.stringify([item.expected.log, item.expected.done]);
+}).length);
+
+check(3, '入門例子', '1,2,3,1,4,1，Frame=3', ['FIFO 5', 'LRU 4'], [ 'FIFO ' + faults(list('1,2,3,1,4,1'), 3, 'FIFO'), 'LRU ' + faults(list('1,2,3,1,4,1'), 3, 'LRU') ]);
+check(3, '教科書序列', '7,0,1,2,0,3,0,4,2,3,0,3,2,1,2,0,1,7,0,1，Frame=3', 'FIFO 15、LRU 12、OPT 9、CLOCK 14', counts(book, 3));
+check(3, 'LRU比較好的例子', '1,2,1,3,4,1，Frame=3', ['FIFO 5', 'LRU 4'], ['FIFO ' + faults(list('1,2,1,3,4,1'), 3, 'FIFO'), 'LRU ' + faults(list('1,2,1,3,4,1'), 3, 'LRU')]);
+check(3, '只改最後一個數字，換FIFO比較好', '1,2,1,3,4,2，Frame=3', ['FIFO 4', 'LRU 5'], ['FIFO ' + faults(list('1,2,1,3,4,2'), 3, 'FIFO'), 'LRU ' + faults(list('1,2,1,3,4,2'), 3, 'LRU')]);
+check(3, 'Bélády異常：FIFO的Frame變多，Fault也變多', '1,2,3,4,1,2,5,1,2,3,4,5，Frame=3→4', [{ frames: 3, more: 4, before: 9, after: 10 }], paging.findBelady(paging.faultCurve(belady, 'FIFO', 5)));
+check(3, '同一序列LRU沒有異常', '同上，Frame=1到5', [], paging.findBelady(paging.faultCurve(belady, 'LRU', 5)));
+check(3, 'Page Fault不一定要置換', '1,2,3，Frame=3', { faults: 3, replacements: 0 }, (() => {
+  const result = paging.simulatePaging([1, 2, 3], 3, 'FIFO');
+  return { faults: result.faults, replacements: result.replacements };
+})());
+check(3, '每次存取後的Frame內容', '1,2,3,1,4,1，Frame=3，LRU', '1-- 12- 123 123 143 143',
+  paging.simulatePaging(list('1,2,3,1,4,1'), 3, 'LRU').steps.map(step => step.frames.map(page => (page === null ? '-' : page)).join('')).join(' '));
+check(3, '輸入錯誤會擋下來', '1,2,a', { error: 'format', value: 'a' }, (() => {
+  const result = paging.parseReference('1,2,a');
+  return { error: result.error, value: result.value };
+})());
+check(3, 'OPT的Fault不會比其他三種多', '200組隨機序列', 0, fixtures.paging.filter(item => {
+  const best = faults(item.pages, item.frames, 'OPT');
+  return ['FIFO', 'LRU', 'CLOCK'].some(algo => faults(item.pages, item.frames, algo) < best);
+}).length);
+check(3, 'LRU與OPT不會出現Bélády異常', '200組隨機序列，Frame=1到7', 0, fixtures.paging.filter(item =>
+  ['LRU', 'OPT'].some(algo => paging.findBelady(paging.faultCurve(item.pages, algo, 7)).length > 0)).length);
+
+check(3, '不合理的輸入要直接拒絕', 'Frame=0、-1、2.5、11；空序列；41個頁號；頁號-1；不存在的演算法', 8, refused([
+  () => paging.simulatePaging([1, 2, 3], 0, 'FIFO'),
+  () => paging.simulatePaging([1, 2, 3], -1, 'CLOCK'),
+  () => paging.simulatePaging([1, 2, 3], 2.5, 'LRU'),
+  () => paging.simulatePaging([1, 2, 3], 11, 'LRU'),
+  () => paging.simulatePaging([], 3, 'FIFO'),
+  () => paging.simulatePaging(new Array(41).fill(1), 3, 'FIFO'),
+  () => paging.simulatePaging([1, -1], 3, 'FIFO'),
+  () => paging.simulatePaging([1, 2, 3], 3, 'ABC')
+]));
+check(3, 'FIFO和LRU第一次選得不一樣的地方', '1,2,1,3,4,1，Frame=3', '第5次存取頁4：FIFO換掉1，LRU換掉2', (() => {
+  const one = paging.simulatePaging(list('1,2,1,3,4,1'), 3, 'FIFO');
+  const two = paging.simulatePaging(list('1,2,1,3,4,1'), 3, 'LRU');
+  const at = paging.findFirstDifference(one, two);
+  return '第' + (at + 1) + '次存取頁' + one.steps[at].page + '：FIFO換掉' + one.steps[at].evicted + '，LRU換掉' + two.steps[at].evicted;
+})());
+check(3, '自動找出最短的反例', 'Frame=3，頁號最多4種，FIFO要比LRU少', fixtures.shortest, (() => {
+  const found = paging.searchReference({ pageCount: 4, maxLength: 8 }, pages => faults(pages, 3, 'FIFO') < faults(pages, 3, 'LRU'));
+  return { length: found.pages.length, tried: found.tried };
+})());
+check(3, '找太久會自己停', 'Frame=3，最多試500組，找Bélády異常', { pages: null, tried: 500, stopped: true },
+  paging.searchReference({ pageCount: 5, maxLength: 12, maxTries: 500 }, pages => faults(pages, 4, 'FIFO') > faults(pages, 3, 'FIFO')));
+
+check(3, '搜尋次數的上限不能被參數調高', 'maxTries=200001，條件永遠不成立', { tried: 200000, stopped: true }, (() => {
+  const found = paging.searchReference({ pageCount: 5, maxLength: 12, maxTries: 200001 }, () => false);
+  return { tried: found.tried, stopped: found.stopped };
+})());
+
+check(3, '第3站用的三題', '3格：121341；121342；123412512345，FIFO、LRU、OPT各拿幾次', [[5, 4, 4], [4, 5, 4], [9, 10, 7]],
+  ['1,2,1,3,4,1', '1,2,1,3,4,2', '1,2,3,4,1,2,5,1,2,3,4,5'].map(text => ['FIFO', 'LRU', 'OPT'].map(algo => faults(list(text), 3, algo))));
+check(3, '自己選要換掉哪一格', '1,2,1,3,4,1，Frame=3，換掉第1、2、3格', [5, 4, 4], [0, 1, 2].map(frame => paging.replayPaging(list('1,2,1,3,4,1'), 3, [frame, frame]).faults));
+check(3, '還沒選就停在那裡等', '1,2,1,3,4,1，Frame=3，還沒選', { waiting: 4, faults: 3, frames: [1, 2, 3] }, (() => {
+  const found = paging.replayPaging(list('1,2,1,3,4,1'), 3, []);
+  return { waiting: found.waiting, faults: found.faults, frames: found.frames };
+})());
+check(3, '選了不存在的格子要拒絕', 'Frame=3，選第4格、第-1格、第1.5格', 3, refused([3, -1, 1.5].map(frame => () => paging.replayPaging(list('1,2,1,3,4,1'), 3, [frame, frame]))));
+check(3, '照演算法選的格子自己搬一次，每一步都要一樣', fixtures.paging.length + '題隨機序列×FIFO、LRU、OPT、CLOCK，不一致的題數', 0, fixtures.paging.filter(item => ['FIFO', 'LRU', 'OPT', 'CLOCK'].some(algo => {
+  const auto = paging.simulatePaging(item.pages, item.frames, algo);
+  const mine = paging.replayPaging(item.pages, item.frames, auto.steps.filter(step => step.evicted !== null).map(step => step.frame));
+  return mine.waiting !== null || JSON.stringify(mine.steps.map(step => [step.hit, step.evicted, step.frames, step.faults])) !== JSON.stringify(auto.steps.map(step => [step.hit, step.evicted, step.frames, step.faults]));
+})).length);
+check(3, '第3站說「最少7次」，把所有搬法都試過', '1,2,3,4,1,2,5,1,2,3,4,5，Frame=3，每次都試3種選法', 7, (() => {
+  const pages = list('1,2,3,4,1,2,5,1,2,3,4,5');
+  let least = Infinity;
+  const visit = picks => {
+    const found = paging.replayPaging(pages, 3, picks);
+    if (found.waiting === null) { least = Math.min(least, found.faults); return; }
+    for (const frame of [0, 1, 2]) visit(picks.concat(frame));
+  };
+  visit([]);
+  return least;
+})());
+
+let mismatch = 0;
+for (const item of fixtures.schedules) {
+  const result = simulateSchedule(item.jobs, item);
+  const actual = [result.rows.map(row => [row.id, row.finish, row.turnaround, row.waiting, row.response]), result.switches, result.total];
+  if (JSON.stringify(actual) !== JSON.stringify([item.expected.rows, item.expected.switches, item.expected.total])) mismatch++;
+}
+check(1, '和另一套獨立寫的Python比對', fixtures.schedules.length + '題隨機排程，不一致的題數', 0, mismatch);
+
+mismatch = 0;
+for (const item of fixtures.sync) {
+  if (last(sync.replaySync({ mode: 'none' }, item.order)) !== item.expected) mismatch++;
+}
+check(2, '和另一套獨立寫的Python比對', '20種交錯，不一致的題數', 0, mismatch);
+
+mismatch = 0;
+for (const item of fixtures.paging) {
+  for (const algo of Object.keys(item.expected)) {
+    const actual = paging.simulatePaging(item.pages, item.frames, algo).steps.map(step =>
+      [step.hit, step.evicted, step.frames.filter(page => page !== null).sort((a, b) => a - b)]);
+    if (JSON.stringify(actual) !== JSON.stringify(item.expected[algo])) mismatch++;
+  }
+}
+check(3, '和另一套獨立寫的Python逐步比對', fixtures.paging.length * 4 + '題隨機序列，不一致的題數', 0, mismatch);
+
+const titles = { 1: '第1站：CPU排程', 2: '第2站：程序同步', 4: '第2站延伸：死結', 3: '第3站：頁面置換' };
+const failed = rows.filter(row => !row.pass);
+let report = '# 自動測試結果\n\n執行方式：`node tests/run.js`\n\n共' + rows.length + '項，通過' + (rows.length - failed.length) + '項。\n';
+for (const task of [1, 2, 4, 3]) {
+  report += '\n## ' + titles[task] + '\n\n| 測試 | 參數 | 預期 | 實際 | 結果 |\n|---|---|---|---|---|\n';
+  for (const row of rows.filter(item => item.task === task)) {
+    report += '| ' + [row.name, row.input, row.expected, row.actual, row.pass ? '通過' : '**失敗**'].join(' | ') + ' |\n';
+  }
+}
+fs.writeFileSync(path.join(__dirname, 'algorithm-results.md'), report);
+
+for (const row of rows) console.log((row.pass ? 'PASS' : 'FAIL') + '  ' + titles[row.task].split('：')[0] + '  ' + row.name + (row.pass ? '' : '\n      預期 ' + row.expected + '\n      實際 ' + row.actual));
+console.log('\n' + rows.length + '項，失敗' + failed.length + '項');
+process.exit(failed.length ? 1 : 0);

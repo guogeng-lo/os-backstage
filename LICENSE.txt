@@ -1,0 +1,59 @@
+﻿《OS：幕後》著作權聲明與使用條款
+
+© 2026 guogeng-lo. All Rights Reserved.
+網站：https://guogeng-lo.github.io/os-backstage/
+聯絡：https://github.com/guogeng-lo
+
+本作品提供免費學習與教學展示使用。原始碼公開供閱讀與參考，並非開源授權，著作權仍由作者保留。
+
+
+一、適用範圍
+
+原創內容：教學流程與文字、互動設計、畫面編排、3D教具、主機板以外的模型與貼圖，以及自行撰寫的程式。
+
+以下不在這份條款的範圍內：
+- THIRD_PARTY_NOTICES.md列出的第三方素材。其著作權歸原權利人所有，並依各自授權條款使用，這份條款不影響那些授權原本給你的權利。
+- 作業系統的觀念、演算法和專有名詞。
+
+
+二、歡迎這樣使用（不需要另外取得同意）
+
+1. 用瀏覽器打開網站學習，分享本站連結。
+2. 在非商業性教學中操作或投影展示。
+3. 於非商業性教學、報告中引用適量畫面或短片段，並註明作品名稱、作者及來源。
+4. 下載原始碼，在自己的電腦上閱讀和執行。
+
+
+三、請先取得書面同意
+
+除法令另有規定或另有授權外，未經事先書面同意，請勿將本作品的原創內容用於以下用途：
+
+1. 商業用途，包括販售、收費，或放進需要付費的內容、產品或服務。
+2. 全部或部分重新發布、散布，或架設鏡像網站。
+3. 修改、翻譯或改作之後公開。
+4. 以其他名義發表。
+
+作品上的作者標示和著作權聲明屬於權利管理電子資訊，請勿移除或變更。
+
+這個Repository公開在GitHub上，可以依GitHub服務條款檢視和Fork，但不代表同意上面的用途。
+不確定能不能用的時候，歡迎到GitHub開Issue詢問。
+
+
+四、建議引用格式
+
+「OS：幕後」，guogeng-lo，https://guogeng-lo.github.io/os-backstage/
+
+
+五、其他
+
+- 法律允許的合理使用，不受這份條款限制。
+- 作品依現況提供，不保證沒有錯誤。
+- 作品識別碼 sha256:b56a1e6509500de9df1c8bb1295a7bf37775117d9cd0ac67e5450cb3a41c53dc
+
+
+English summary
+
+OS Backstage (OS：幕後). © 2026 guogeng-lo. All Rights Reserved.
+This work is free to use for learning and non-commercial teaching. You are welcome to share the link, or include a reasonable number of screenshots or short clips in non-commercial teaching materials and reports, with credit to the title, author and source.
+The source code is public for reading and reference; this is not an open source license. Unless permitted by law or licensed otherwise, please obtain written permission before using the original content commercially, republishing or mirroring it, publishing modified versions, or presenting it under another name. Please keep the author credit and copyright notices.
+Third-party materials keep their own licenses, see THIRD_PARTY_NOTICES.md. These terms do not limit any rights those licenses grant.

@@ -141,7 +141,8 @@ body:not([data-mode=home]) #hero { opacity: 0; visibility: hidden; }
 #acts .main { background: var(--hot); font-weight: 600; }
 #acts .main:hover { background: #ff9447; }
 #acts .choice { background: #fff; font-weight: 600; border: 2px solid var(--ink); padding-block: .52em; }
-#acts .choice:hover:not(:disabled), #acts .choice.on { background: var(--ink); color: #fff; }
+#acts .choice.on { background: var(--ink); color: #fff; }
+@media (hover: hover) { #acts .choice:hover:not(:disabled) { background: var(--ink); color: #fff; } }
 #acts .quiet { color: var(--soft); padding: .62em .7em; }
 #acts button[aria-expanded] { display: inline-flex; align-items: center; gap: .4em; }
 #acts [aria-expanded] .icon { width: 1.15em; height: 1.15em; }
@@ -601,6 +602,7 @@ body:not([data-mode=home]) #hero { opacity: 0; visibility: hidden; }
 .narrow #orders button { min-height: var(--row, 2.6em); }
 .narrow .plate.cue { font-size: 1.1em; }
 .narrow .plate.aim { font-size: 12.5px; }
+.narrow .plate.over, .short .plate.over { margin-top: -2.75em; }
 .narrow .plate.read { white-space: normal; width: max-content; max-width: calc(100vw - 16px); }
 .narrow #pins > .plate.tip:not(:focus-visible) { opacity: 0; pointer-events: none; }
 .narrow .plate.under { margin-top: 3.4em; }

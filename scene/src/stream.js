@@ -286,7 +286,7 @@ export function createStream(THREE, tools) {
     slats.forEach((mesh, i) => {
       const wide = duel <= .5 && state.net.length > 0;
       mesh.geometry = shape(P.room + .6, wide ? 2.3 : 1.1, .12, .25);
-      set(mesh, 0, FLOOR, (spots[i] || 0) - 1.36 - (wide ? 1.15 : .55), i < spots.length && (state.net.length || duel > .5 || i === 0) ? (duel > .5 ? duel : ruler) : 0);
+      set(mesh, 0, FLOOR, (spots[i] || 0) - 1.36 - (wide ? 1.15 : .55), i < spots.length && (state.net.length || duel > .5 || i === 0 || tape.length > P.per[0] * i) ? (duel > .5 ? duel : ruler) : 0);
     });
     const seen = Math.max(state.seen, step ? k + 1 : k);
     links.forEach((mesh, i) => {
@@ -366,7 +366,7 @@ export function createStream(THREE, tools) {
     if (name === 'screen') return { u: P.screen[0], h: FLOOR + 2.3, v: P.screen[1] + P.screen[3] / 2 - .1 };
     if (name.startsWith('slot')) { const s = seat(Number(name.slice(4))); return { u: s.u, h: FLOOR + 1, v: s.v + CARD.d / 2 * s.size }; }
     if (name.startsWith('sec')) { const c = cell(Number(name.slice(3))); return { u: c.u, h: FLOOR + .9, v: c.v + BRICK.d / 2 }; }
-    if (name === 'tape') { const c = cell(0); return { u: c.u - c.gap / 2, h: FLOOR + .2, v: c.v + .5 }; }
+    if (name === 'tape') { const c = cell(0); return { u: c.u - c.gap / 2, h: FLOOR + .2, v: c.v + (P === PLACES.tall ? -.9 : .5) }; }
     if (name.startsWith('link')) { const c = cell(Number(name.slice(4))); return { u: c.u, h: FLOOR, v: c.v - 3.5 }; }
     if (name.startsWith('row')) { const c = cell(0, P.duel[Number(name[3])]); return { u: c.u - c.gap / 2, h: FLOOR + .9, v: c.v + BRICK.d / 2 }; }
     if (name.startsWith('tail')) { const [row, i] = name.slice(4).split(',').map(Number), c = cell(i, P.duel[row]); return { u: c.u + c.gap * .62, h: FLOOR + .4, v: c.v }; }

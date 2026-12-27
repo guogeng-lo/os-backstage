@@ -419,6 +419,8 @@ check(5, '不合理的輸入會擋下來', '空的時間表、時間表有2、0�
 const hand = (ops, slots = 3) => buffer.replayBuffer(ops, slots, 10).steps;
 check(5, '自己按：空了再播就是在等', '下載、播放、播放', [1, 'wait'], hand(['put', 'get', 'get']).slice(1).map(step => step.play));
 check(5, '自己按：滿了再下載，下載停住，格子裡的都還在', '下載4次', ['full', [1, 2, 3], 4], (step => [step.link, step.tray, step.next])(hand(['put', 'put', 'put', 'put'])[3]));
+check(5, '自己按：播放在等，下載一放好它就自己接著播', '播放、下載', [['get', 'wait'], ['put', null], ['get', 1]], hand(['get', 'put']).map(step => [step.op, step.play]));
+check(5, '自己按：下載在等，播放一拿走它就自己接著放', '下載4次、播放1次', [4, 2, 3], hand(['put', 'put', 'put', 'put', 'get']).slice(-1)[0].tray);
 check(5, '自己按：滿了硬放會蓋掉還沒播的第1段', '下載3次、硬放、播放3次', [1, [4, 2, 3]], (steps => [steps[3].over, steps.slice(4).map(step => step.play)])(hand(['put', 'put', 'put', 'force', 'get', 'get', 'get'])));
 check(5, '格子輪流用：放的位置和播的位置各走各的', '下載3次、播放1次、下載1次', [[4, 2, 3], 1, 1], (step => [step.tray, (step.write + 1) % 3, step.read])(hand(['put', 'put', 'put', 'get', 'put'])[4]));
 

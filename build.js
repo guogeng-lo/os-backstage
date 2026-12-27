@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const esbuild = require('esbuild');
 
 const OUT = path.join(__dirname, 'dist');
-const PAGES = ['index.html', 'task1/index.html', 'task2/index.html', 'task2/deadlock.html', 'task3/index.html'];
+const PAGES = ['index.html', 'task1/index.html', 'task2/index.html', 'task2/deadlock.html', 'task3/index.html', 'task4/index.html'];
 const COPY = ['LICENSE.txt', 'THIRD_PARTY_NOTICES.md', '.nojekyll', 'shared/fonts', 'scene/scene.bundle.js', 'scene/assets', 'task1/cpu.webp', 'about'];
 const NOTE = '/*! OS：幕後 | Copyright (c) 2026 guogeng-lo | 保留所有權利，見LICENSE.txt | 圖示Lucide（ISC、MIT）、音效Kenney（CC0）等外部素材見THIRD_PARTY_NOTICES.md */';
 const TEST = process.argv.includes('--test');

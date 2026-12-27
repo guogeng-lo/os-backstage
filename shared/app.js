@@ -4,7 +4,7 @@ const STATIONS = {
   sync: { ask: ['明明加了兩次，', '為什麼結果只有1？'], part: 'ramFar', lean: 'leanSync', at: 'ramTop', hint: '共用的計數器 0' },
   lock: {},
   page: { ask: ['多給一格記憶體，', '反而可能更慢？'], part: 'ssdFar', lean: 'leanPage', pose: 'labPage', at: 'ssdTop', hint: '放不下的先搬到這裡' },
-  stream: { ask: ['影片又在轉圈圈，', '電腦是壞了嗎？'], part: null, lean: 'leanFilm', at: 'screen', hint: '影片又停住了', film: true, lab: false }
+  stream: { ask: ['影片又在轉圈圈，', '電腦是壞了嗎？'], part: null, lean: 'leanFilm', at: 'screen', hint: '影片又停住了', film: true }
 };
 const ASK = ['同時開啟好幾個程式，', '電腦怎麼知道該先做哪一個？'];
 const SCREEN_JOBS = [{ id: 'P1', arrival: 0, burst: 24 }, { id: 'P2', arrival: 0, burst: 3 }, { id: 'P3', arrival: 0, burst: 3 }];

@@ -43,11 +43,11 @@ function saveAddress(text) {
   try { history.replaceState(history.state, '', location.pathname + text); } catch (error) { return; }
 }
 
-const LAB_NAMES = { cpu: 'CPU排程', sync: '程序同步', lock: '死結', page: '頁面置換' };
+const LAB_NAMES = { cpu: 'CPU排程', sync: '程序同步', lock: '死結', page: '頁面置換', stream: '影片緩衝' };
 const labs = {};
 function mountLab(name) {
   const fresh = !labs[name];
-  if (!labs[name]) labs[name] = { cpu: () => mountSchedule($('#lab-cpu')), sync: () => mountSync($('#lab-sync')), lock: () => mountLocks($('#lab-lock')), page: () => mountPaging($('#lab-page')) }[name]();
+  if (!labs[name]) labs[name] = { cpu: () => mountSchedule($('#lab-cpu')), sync: () => mountSync($('#lab-sync')), lock: () => mountLocks($('#lab-lock')), page: () => mountPaging($('#lab-page')), stream: () => mountBuffer($('#lab-stream')) }[name]();
   if (fresh) $('#lab-' + name + ' .bench').append(el('a', { class: 'rights', href: (window.ROOT || '') + 'index.html?about=rights', onclick: event => { if (!$('#about')) return; event.preventDefault(); openAbout('rights'); } }, '© 2026 guogeng-lo　素材與授權'));
   labs[name].layout();
   return labs[name];

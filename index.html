@@ -38,6 +38,7 @@
     <button data-lab="sync"><i>2</i>程序同步</button>
     <button data-lab="lock"><i>2+</i>死結</button>
     <button data-lab="page"><i>3</i>頁面置換</button>
+    <button data-lab="stream"><i>4</i>影片緩衝</button>
   </nav>
   <button id="sound" aria-label="操作音效" aria-pressed="false" title="打開操作音效"></button>
   <button id="to-lab">自由實驗</button>
@@ -58,7 +59,7 @@
     <div><button data-station="cpu"><i>01</i><b>誰先執行？</b><span>CPU排程</span></button><button data-lab="cpu" aria-label="CPU排程，自己出題">自己出題</button></div>
     <div><button data-station="sync"><i>02</i><b>為什麼少算了一次？</b><span>程序同步</span></button><button data-lab="sync" aria-label="程序同步，自己出題">自己出題</button></div>
     <div><button data-station="page"><i>03</i><b>記憶體滿了怎麼辦？</b><span>頁面置換</span></button><button data-lab="page" aria-label="頁面置換，自己出題">自己出題</button></div>
-    <div><button data-station="stream"><i>04</i><b>影片為什麼轉圈圈？</b><span>暫存區</span></button></div>
+    <div><button data-station="stream"><i>04</i><b>影片為什麼轉圈圈？</b><span>暫存區</span></button><button data-lab="stream" aria-label="影片緩衝，自己出題">自己出題</button></div>
   </div>
   </div>
 </main>
@@ -76,6 +77,7 @@
   <div class="lab-page" data-page="sync" hidden><div class="lab" id="lab-sync"></div></div>
   <div class="lab-page" data-page="lock" hidden><div class="lab" id="lab-lock"></div></div>
   <div class="lab-page" data-page="page" hidden><div class="lab" id="lab-page"></div></div>
+  <div class="lab-page" data-page="stream" hidden><div class="lab" id="lab-stream"></div></div>
 </section>
 
 <dialog id="map" aria-label="全部章節"><ol></ol></dialog>
@@ -238,6 +240,8 @@
           <p>每一次改了什麼、為什麼改，完整的寫在<a href="https://github.com/guogeng-lo/os-backstage/blob/main/CHANGELOG.md" target="_blank" rel="noopener">CHANGELOG</a>。</p>
         </div>
         <div id="log">
+          <h3>下一版，還在做　影片為什麼轉圈圈</h3>
+          <p>多了第4站。先親手讓影片轉圈圈，再看下載和播放兩邊怎麼知道什麼時候該等對方。也多了一個可以自己出題的自由實驗。</p>
           <h3><span id="version">1.0.0</span>　第一個完整版本</h3>
           <p>從認識主機開始，接著是CPU排程、程序同步、頁面置換三站，另外有輪不到和互相等兩個延伸。每個主題都有自由實驗，可以自己出題。</p>
           <details><summary>1.0.0之前改了哪些</summary>
@@ -305,6 +309,7 @@
 <script src="task3/view.js"></script>
 <script src="task3/story.js"></script>
 <script src="task4/buffer.js"></script>
+<script src="task4/view.js"></script>
 <script src="task4/story.js"></script>
 <script src="shared/measure.js"></script>
 <script src="shared/about.js"></script>

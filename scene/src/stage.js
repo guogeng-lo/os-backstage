@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { createCounter } from './counter.js';
 import { createPages } from './pages.js';
 import { createLocks } from './locks.js';
+import { createStream } from './stream.js';
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -27,12 +28,12 @@ const LAYOUTS = {
   wide: {
     mat: { w: 42, d: 20.4, v: 3 }, chip: { u: -13.9, v: 3.6 }, line: { start: -9, gap: 3.3, tight: 2.1, v: 3.6, cols: 8 }, photo: { u: -.6, v: 3.5 }, arrow: { u: -10.35, v: 3.6, turn: 0 },
     span: 30, base: -4.8, step: 6.3, apart: 0, dim: { u: -15, scale: 1, v: 1.75, step: 1.8 },
-    views: { near: { u: [-16.9, 3.9], v: [-6.5, 5.8], top: 1.3, tag: 3.6 }, table: { u: [-16.6, 16.6], v: [-6.5, 5], top: 2.6, tag: 3.9 }, rows: { u: [-16.6, 16.6], v: [-6.5, 11.6], top: 1.2, tag: 3.3 }, count: { u: [-17.8, 17.8], v: [-8.2, 7.8], top: 1.6, tag: 2.6, wide: 2.5 }, keys: { u: [-17.8, 17.8], v: [-8.2, 7.8], top: 1.6, tag: 2.6, wide: 2.5 }, pair: { u: [-17.8, 17.8], v: [.2, 7.9], top: 1.4, tag: 2.6 }, page: { u: [-17, 17], v: [-7.4, 9.9], top: 1.4, tag: 2.6 } }
+    views: { near: { u: [-16.9, 3.9], v: [-6.5, 5.8], top: 1.3, tag: 3.6 }, table: { u: [-16.6, 16.6], v: [-6.5, 5], top: 2.6, tag: 3.9 }, rows: { u: [-16.6, 16.6], v: [-6.5, 11.6], top: 1.2, tag: 3.3 }, count: { u: [-17.8, 17.8], v: [-8.2, 7.8], top: 1.6, tag: 2.6, wide: 2.5 }, keys: { u: [-17.8, 17.8], v: [-8.2, 7.8], top: 1.6, tag: 2.6, wide: 2.5 }, pair: { u: [-17.8, 17.8], v: [.2, 7.9], top: 1.4, tag: 2.6 }, page: { u: [-17, 17], v: [-7.4, 9.9], top: 1.4, tag: 2.6 }, film: { u: [-17.8, 17.8], v: [-6.9, 9.8], top: 2.2, tag: 2.8, wide: -5.5 }, flow: { u: [-17.4, 17.4], v: [.8, 9.8], top: 2.2, tag: 2.8, wide: 2 } }
   },
   tall: {
     mat: { w: 21.4, d: 46, v: 10 }, chip: { u: -6.3, v: 15.8 }, line: { start: -8.8, gap: 2.2, tight: .35, v: 5.3, cols: 6 }, photo: { u: 4.6, v: 15.8 }, arrow: { u: -2.9, v: 13.2, turn: -Math.PI / 2 },
     span: 15, base: -9.4, step: 5.8, apart: 1.7, dim: { u: -8.4, scale: .56, v: 3.8, step: 2.7 },
-    views: { near: { u: [-8.9, 8.9], v: [-5.3, 18.8], top: 1.3, tag: 2.4 }, table: { u: [-8.9, 8.9], v: [-11.1, 17.9], top: 1.3, tag: 3.8 }, rows: { u: [-8.9, 8.9], v: [-11.1, 27], top: 1.2, tag: 2.9 }, count: { u: [-10.1, 10.1], v: [-11.1, 14.9], top: 1.6, tag: 2.8 }, keys: { u: [-10.1, 10.1], v: [-11.1, 14.6], top: 1.4, tag: 2.8 }, pair: { u: [-9.4, 9.4], v: [-1.6, 14.6], top: 1.4, tag: 2.8 }, page: { u: [-10.1, 10.1], v: [-13.2, 14.8], top: 1.4, tag: 2.8 } }
+    views: { near: { u: [-8.9, 8.9], v: [-5.3, 18.8], top: 1.3, tag: 2.4 }, table: { u: [-8.9, 8.9], v: [-11.1, 17.9], top: 1.3, tag: 3.8 }, rows: { u: [-8.9, 8.9], v: [-11.1, 27], top: 1.2, tag: 2.9 }, count: { u: [-10.1, 10.1], v: [-11.1, 14.9], top: 1.6, tag: 2.8 }, keys: { u: [-10.1, 10.1], v: [-11.1, 14.6], top: 1.4, tag: 2.8 }, pair: { u: [-9.4, 9.4], v: [-1.6, 14.6], top: 1.4, tag: 2.8 }, page: { u: [-10.1, 10.1], v: [-13.2, 14.8], top: 1.4, tag: 2.8 }, film: { u: [-10.2, 10.2], v: [-13, 16.6], top: 2.2, tag: 2.6 }, flow: { u: [-10.2, 10.2], v: [-1.5, 16.6], top: 2.2, tag: 2.6 } }
   }
 };
 
@@ -232,7 +233,8 @@ export function createStage(THREE, options) {
   const pages = createPages(THREE, { group, plate, solid, metal, paint, carve, shaded, decal, drawScenery, PICTURES, RoundedBoxGeometry, FLOOR, world: (u, h, v) => world(u, h, v) });
   const counter = createCounter(THREE, { group, plate, solid, metal, paint, carve, shaded, decal, makePhoto, RoundedBoxGeometry, FLOOR, PHOTO });
   const locks = createLocks(THREE, { group, plate, solid, metal, paint, carve, shaded, decal, makePhoto, RoundedBoxGeometry, FLOOR });
-  const gears = { sync: counter, lock: locks, page: pages };
+  const stream = createStream(THREE, { group, plate, solid, metal, paint, carve, shaded, decal, RoundedBoxGeometry, FLOOR, world: (u, h, v) => world(u, h, v) });
+  const gears = { sync: counter, lock: locks, page: pages, stream: stream };
   const gear = () => gears[state.set] || counter;
 
   const stack = job => { const cols = Math.min(job.burst, L.line.cols); return { cols: cols, layers: Math.ceil(job.burst / cols) }; };
@@ -536,5 +538,5 @@ export function createStage(THREE, options) {
     }
     return out;
   }
-  return { vital, drawCard, scene, group, die, sun, state, counter, pages, locks, gear, setJobs, setOrder, orderAt, setLayout, refresh, tick, anchor, frames, hit, point, secondAt, overChip, pathOf, pileOf, world, get piles() { return piles; }, get layout() { return L; }, BLOCK, ROW, FLOOR };
+  return { vital, drawCard, scene, group, die, sun, state, counter, pages, locks, stream, gear, setJobs, setOrder, orderAt, setLayout, refresh, tick, anchor, frames, hit, point, secondAt, overChip, pathOf, pileOf, world, get piles() { return piles; }, get layout() { return L; }, BLOCK, ROW, FLOOR };
 }

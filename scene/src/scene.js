@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { createScreen } from './screen.js';
+import { createPlayer } from './film.js';
 import { createStage } from './stage.js';
 
 const FOV = 28;
@@ -121,6 +122,7 @@ export async function createScene(canvas, A, options = {}) {
     home: { a: V(2.68, 0, 2.08), d: V(-3.45, -20.6, 4.3).normalize(), w: 10.85, h: 7.1, fill: 1.35 },
     leanCpu: { a: V(2.62, 0, 2.1), d: V(-1.3, -20.6, 5.0).normalize(), w: 10.7, h: 7, fill: 1.35 },
     leanSync: { a: V(2.62, 0, 2.08), d: V(-1.7, -20.6, 3.8).normalize(), w: 10.7, h: 7, fill: 1.35 },
+    leanFilm: { a: V(2.42, 0, 2.2), d: V(-2.6, -20.6, 3.9).normalize(), w: 10.6, h: 7, fill: 1.35 },
     leanPage: { a: V(2.62, 0, 2.04), d: V(-1.9, -20.6, 3.0).normalize(), w: 10.7, h: 7, fill: 1.35 },
     screen: { a: V(.08, .7, 2.86), d: V(-.95, -9.3, .62).normalize(), w: 6.1, h: 4.3, fill: 1.35 },
     board: { a: shift(board, .34, .08), d: toward(.39, .30, 7.2), w: 3.5, h: 3.75, fill: 1.9, door: 1, near: 3.6 },
@@ -132,7 +134,7 @@ export async function createScene(canvas, A, options = {}) {
     labSync: { a: shift(between(cpu, ram), .02, -.04), d: toward(.22, .16, 4.0), w: 1.75, h: 1.8, fill: 1.95, door: 1, cooler: 0, lit: ['cpu', 'ram'] },
     labPage: { a: shift(between(ram, ssd), -.06, .02), d: toward(.26, .04, 3.85), w: 1.95, h: 2.0, fill: 1.95, door: 1, lit: ['ram', 'ssd'] }
   };
-  const HOMES = ['home', 'leanCpu', 'leanSync', 'leanPage'].map(name => ({ at: POSES[name].a, rest: POSES[name].a.y }));
+  const HOMES = ['home', 'leanCpu', 'leanSync', 'leanPage', 'leanFilm'].map(name => ({ at: POSES[name].a, rest: POSES[name].a.y }));
   function frameHomes(box) {
     const wide = box.w / Math.max(1, box.h);
     const spare = (box.h * POSES.home.w / box.w - POSES.home.h) / 2;
@@ -250,6 +252,7 @@ export async function createScene(canvas, A, options = {}) {
     for (const g of ghosts) { g.pre.visible = !solid && !gone; g.mesh.visible = !gone; if (g.material.transparent === solid) { g.material.transparent = !solid; g.material.needsUpdate = true; } g.material.opacity = view.cooler; }
     const focus = Math.max(view.cpu, view.ram, view.ssd), inside = clamp((view.fill - 1.35) / .55), outside = lerp(1, .42, inside);
     panel.dim(lerp(1, .16, inside));
+    cinema.dim.value = lerp(1, .16, inside);
     patchOfSun.material.opacity = .34 * (1 - inside);
     patchOfSun.visible = inside < .98;
     renderer.setClearColor(CLEAR.copy(WALL).multiplyScalar(outside));
@@ -306,12 +309,13 @@ export async function createScene(canvas, A, options = {}) {
     if (pivot) { const holder = new THREE.Group(); holder.position.copy(V(...pivot)); holder.updateMatrixWorld(true); scene.add(holder); holder.attach(node); G[node.name] = holder; } else { scene.add(node); G[node.name] = node; }
   }
   const panel = createScreen(tex.screen, tex.glyphs, maxAniso);
+  const cinema = createPlayer(THREE, true), screens = [];
   for (const group in G) {
     const list = [];
     G[group].traverse(o => { if (o.isMesh) list.push(o); });
     for (const mesh of list) {
       const source = mesh.material, name = source.name.replace(/\.\d+$/, ''), map = MAPS[group];
-      if (group === 'Screen') { mesh.material = panel.material; continue; }
+      if (group === 'Screen') { mesh.material = panel.material; screens.push(mesh); continue; }
       if (name === 'glass') { mesh.material = glassMaterial(roomMap, 0x9fb5b2, .035, .1); mesh.renderOrder = 3; continue; }
       if (name === 'glassEdge') { mesh.material = glassMaterial(roomMap, 0x5aa39b, .62); mesh.renderOrder = 4; continue; }
       const m = new THREE.MeshStandardMaterial({ name, color: source.color, roughness: source.roughness, metalness: source.metalness, side: THREE.DoubleSide, forceSinglePass: true });
@@ -387,6 +391,19 @@ export async function createScene(canvas, A, options = {}) {
     const material = card(stage), plane = new THREE.PlaneGeometry(.34, .34);
     cards = [0, 1, 2, 3].map(() => { const mesh = new THREE.Mesh(plane, material); mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, out)); mesh.renderOrder = 7; mesh.visible = false; scene.add(mesh); return mesh; });
   }
+  const reel = [1, 2].map(n => { const map = stage.stream.film(n).clone(); map.channel = tex.screen.channel; map.flipY = tex.screen.flipY; map.needsUpdate = true; return map; });
+  cinema.material.map = reel[0];
+  let movie = null;
+  function setFilm(now) {
+    movie = now;
+    const material = now ? cinema.material : panel.material;
+    for (const mesh of screens) mesh.material = material;
+    if (now) {
+      cinema.material.map = reel[now.n - 1];
+      cinema.set({ Pan: now.part, Veil: now.wait ? .82 : 0, Spin: now.wait ? 0 : -1, Done: (now.n - 1 + now.part) / 10, Load: now.load / 10, Icon: 1, Total: 10 });
+    }
+    dirty = true;
+  }
   const probe = new THREE.Vector3();
   let shape = 'wide';
   function anchor(name) { probe.copy(name.startsWith('@') ? stage.anchor(name.slice(1)) : ANCHORS[name]).project(camera); return { x: (probe.x + 1) / 2 * innerWidth, y: (1 - probe.y) / 2 * innerHeight, front: probe.z < 1 }; }
@@ -442,6 +459,7 @@ export async function createScene(canvas, A, options = {}) {
     if (Math.abs(toYaw - yaw) + Math.abs(toPitch - pitch) > 1e-4) { const k = 1 - Math.exp(-dt * 11); yaw += (toYaw - yaw) * k; pitch += (toPitch - pitch) * k; dirty = true; }
     if (pulse > 0) { pulse = Math.max(0, pulse - dt * 2.2); dirty = true; }
     if (stageOn && stage.tick(dt, calm)) dirty = true;
+    if (movie && movie.wait && !calm && dt > 0) { movie.spin = (movie.spin || 0) + dt * 4.6; cinema.set({ Spin: movie.spin % 6.2832 }); dirty = true; }
     if (!dirty) { streak = 0; return false; }
     dirty = false;
     spin += dt * 7;
@@ -461,8 +479,9 @@ export async function createScene(canvas, A, options = {}) {
   }
 
   function upload() {
-    const maps = new Set([...stage.counter.prepare(), ...stage.pages.prepare()].map(material => material.map));
+    const maps = new Set([...stage.counter.prepare(), ...stage.pages.prepare(), ...stage.stream.prepare()].map(material => material.map));
     stage.scene.traverse(o => { if (o.material) { maps.add(o.material.map); maps.add(o.material.userData.done); } });
+    for (const map of reel) maps.add(map);
     for (const map of maps) if (map) renderer.initTexture(map);
   }
 
@@ -472,6 +491,7 @@ export async function createScene(canvas, A, options = {}) {
     const keep = copyPose(view);
     evaluate();
     setParcels([{ from: 'ssd', to: 'ssd', t: 0, size: 1 }]);
+    setFilm({ n: 1, part: 0, load: 1, wait: true });
     for (const half of [.5, 1]) {
       view.cooler = half;
       view.cpu = view.ram = view.ssd = .5;
@@ -483,6 +503,8 @@ export async function createScene(canvas, A, options = {}) {
       renderer.setScissorTest(false);
     }
     setParcels([]);
+    setFilm(null);
+    renderer.setScissorTest(true); renderer.setScissor(0, 0, 2, 2); renderer.render(scene, camera); renderer.setScissorTest(false);
     setPose('rows', view);
     apply();
     stage.setJobs(['film', 'image', 'zip', 'extra'].map(kind => ({ id: kind, kind: kind, burst: 1 })));
@@ -493,12 +515,14 @@ export async function createScene(canvas, A, options = {}) {
     Object.assign(stage.counter.state, { key: 1, glow: 1 });
     Object.assign(stage.pages.state, { list: [1, 2], steps: [{ page: 1, hit: false, frame: 0, evicted: null, frames: [1, null, null] }, { page: 1, hit: true, frame: 0, evicted: null, frames: [1, null, null] }], at: 1.5 });
     Object.assign(stage.locks.state, { frames: [{ keys: ['A', 'B', 'B', 'A'], photo: { A: 0, B: 1 } }], waits: ['A', 'B'].map((who, i) => ({ who: who, lock: 1 - i, from: 0, to: 9 })), pull: { A: 1, B: 1 }, spare: 1 });
-    for (const set of ['cpu', 'cpu', 'sync', 'sync', 'lock', 'lock', 'page', 'page']) { stage.state.set = set; stage.refresh(); renderer.render(stage.scene, camera); }
+    Object.assign(stage.stream.state, { ops: [{ play: 1, from: 0, got: 2, to: 1, over: null, link: 'down', tray: [null, 2, null], count: 1, shown: 1, next: 3, read: 0, write: 1 }], at: .5, net: [1], spots: [0] });
+    for (const set of ['cpu', 'cpu', 'sync', 'sync', 'lock', 'lock', 'page', 'page', 'stream', 'stream']) { stage.state.set = set; stage.refresh(); renderer.render(stage.scene, camera); }
     renderer.setScissorTest(false);
     stage.state.set = 'cpu';
     Object.assign(stage.counter.state, { key: 0, glow: 0 });
     Object.assign(stage.locks.state, { frames: [stage.locks.start], waits: [], pull: { A: 0, B: 0 }, spare: 0 });
     Object.assign(stage.pages.state, { list: [], steps: [], at: 0 });
+    Object.assign(stage.stream.state, { ops: [], at: 0, net: [], spots: [] });
     Object.assign(stage.state, { mat: 0, chip: 0, ruler: 0, busy: 0, photo: 0 });
     st.hover = null; glow = 0;
     copyPose(keep, view);
@@ -510,7 +534,7 @@ export async function createScene(canvas, A, options = {}) {
     tick, draw, resize, setRegion, go, anchor, pick,
     setWork(progress, status) { panel.set(progress, status); dirty = true; },
     pulse() { pulse = 1; dirty = true; },
-    setParcels, stage, deskPoint(e) { return stage.point(aimAt(e)); }, showStage(on) { stageOn = on; dirty = true; },
+    setParcels, setFilm, stage, deskPoint(e) { return stage.point(aimAt(e)); }, showStage(on) { stageOn = on; dirty = true; },
     setLayout(name) { if (shape === name) return; shape = name; stage.setLayout(name); upload(); dirty = true; },
     project(p) { probe.copy(p).project(camera); return { x: (probe.x + 1) / 2 * innerWidth, y: (1 - probe.y) / 2 * innerHeight }; },
     get ratio() { return ratio; },

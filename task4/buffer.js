@@ -63,8 +63,9 @@ function replayBuffer(ops, slots, total) {
   function act(op, auto) {
     const step = { op: op, auto: Boolean(auto), second: steps.length + 1, had: tray.slice(), read: read, write: write, play: null, from: null, link: 'idle', got: null, to: null, over: null };
     if (op === 'get') {
-      thirsty = count === 0;
+      thirsty = count === 0 && got < total;
       if (thirsty) step.play = 'wait';
+      else if (count === 0) step.play = 'end';
       else {
         step.play = last = tray[read];
         step.from = read;
@@ -88,6 +89,8 @@ function replayBuffer(ops, slots, total) {
     }
     step.playing = thirsty ? 'wait' : null;
     step.blocked = blocked;
+    step.loaded = got === total;
+    step.ended = got === total && count === 0;
     step.tray = tray.slice();
     step.count = count;
     step.shown = last;
@@ -109,4 +112,64 @@ function explainBuffer(result) {
   return { stall: stall ? stall.second : null, missing: missing, came: came ? came.second : null, lost: result.steps.filter(step => step.link === 'full').map(step => step.second), cut: result.steps.filter(step => step.link === 'cut').map(step => step.second) };
 }
 
-if (typeof module !== 'undefined') module.exports = { BUFFER_LIMITS, checkBuffer, simulateBuffer, replayBuffer, explainBuffer };
+function replayCards(moves, slots, total) {
+  const tray = new Array(slots).fill(null);
+  const cards = Array.from({ length: slots }, (_, i) => 'E' + i);
+  const who = { d: { at: 0, waiting: false, card: null }, p: { at: 0, waiting: false, card: null } };
+  const steps = [];
+  let write = 0, read = 0, got = 0, shown = null;
+  const spotsOf = side => cards.map((place, i) => (place[0] === side ? { card: i, spot: Number(place.slice(1)) } : null)).filter(Boolean).sort((a, b) => a.spot - b.spot);
+  const free = side => { const used = spotsOf(side).map(item => item.spot); let spot = 0; while (used.includes(spot)) spot++; return side + spot; };
+  const over = name => who[name].at === 0 && !who[name].waiting && got === total && (name === 'd' || (tray.every(item => item === null) && who.d.at === 0 && spotsOf('F').length === 0));
+  function act(name, auto) {
+    const me = who[name], other = who[name === 'd' ? 'p' : 'd'], down = name === 'd';
+    const step = { who: name, auto: Boolean(auto), had: tray.slice(), cardsHad: cards.slice(), read: read, write: write, play: null, from: null, link: 'idle', got: null, to: null, over: null, wake: null, kind: null, second: steps.length + 1 };
+    if (over(name)) step.kind = 'rest';
+    else if (me.at === 0) {
+      const pile = spotsOf(down ? 'E' : 'F').pop();
+      if (pile) { me.card = pile.card; cards[me.card] = down ? 'D' : 'P'; me.at = 1; step.kind = 'take'; } else { me.waiting = true; step.kind = 'wait'; }
+    } else if (me.at === 1) {
+      if (down) { step.link = 'down'; step.got = ++got; step.to = write; tray[write] = got; write = (write + 1) % slots; } else { step.play = shown = tray[read]; step.from = read; tray[read] = null; read = (read + 1) % slots; }
+      me.at = 2;
+      step.kind = 'work';
+    } else {
+      step.kind = 'give';
+      if (other.waiting) {
+        Object.assign(other, { waiting: false, at: 1, card: me.card });
+        cards[me.card] = down ? 'P' : 'D';
+        step.wake = down ? 'p' : 'd';
+      } else cards[me.card] = free(down ? 'F' : 'E');
+      me.card = null;
+      me.at = 0;
+    }
+    step.cards = cards.slice();
+    step.tray = tray.slice();
+    step.count = tray.filter(item => item !== null).length;
+    step.empties = spotsOf('E').length;
+    step.fulls = spotsOf('F').length;
+    step.hands = { d: who.d.card, p: who.p.card };
+    step.at = { d: who.d.at, p: who.p.at };
+    step.waits = { d: who.d.waiting, p: who.p.waiting };
+    step.playing = who.p.waiting ? 'wait' : null;
+    step.blocked = who.d.waiting;
+    step.shown = shown;
+    step.next = got < total ? got + 1 : null;
+    step.loaded = got === total;
+    step.ended = over('p') && got === total;
+    steps.push(step);
+  }
+  function finish(name, auto) {
+    do act(name, auto); while (who[name].at !== 0);
+  }
+  for (const move of moves) {
+    const name = move.toLowerCase();
+    if (who[name].waiting) continue;
+    if (move === name) { act(name); continue; }
+    finish(name);
+    const other = name === 'd' ? 'p' : 'd';
+    if (who[other].at === 1 && !who[other].waiting) { finish(other, true); if (who[name].at === 1) finish(name, true); }
+  }
+  return { steps: steps };
+}
+
+if (typeof module !== 'undefined') module.exports = { BUFFER_LIMITS, checkBuffer, simulateBuffer, replayBuffer, explainBuffer, replayCards };

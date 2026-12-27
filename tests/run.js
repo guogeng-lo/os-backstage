@@ -424,6 +424,34 @@ check(5, '自己按：下載在等，播放一拿走它就自己接著放', '下
 check(5, '自己按：滿了硬放會蓋掉還沒播的第1段', '下載3次、硬放、播放3次', [1, [4, 2, 3]], (steps => [steps[3].over, steps.slice(4).map(step => step.play)])(hand(['put', 'put', 'put', 'force', 'get', 'get', 'get'])));
 check(5, '格子輪流用：放的位置和播的位置各走各的', '下載3次、播放1次、下載1次', [[4, 2, 3], 1, 1], (step => [step.tray, (step.write + 1) % 3, step.read])(hand(['put', 'put', 'put', 'get', 'put'])[4]));
 
+const again = hand(['put', 'put', ...Array.from({ length: 8 }, () => ['get', 'put']).flat(), 'get', 'get', 'get']);
+check(5, '10段都播完之後再按播放：是結束，不是在等第11段', '開頭2段，播放和下載輪流8次，再播放3次', ['end', null, 10, null, true], (step => [step.play, step.playing, step.shown, step.next, step.ended])(again.slice(-1)[0]));
+const plays = Array.from({ length: 4096 }, (_, n) => ['put', 'put', ...Array.from({ length: 12 }, (_, i) => (n >> i & 1 ? 'put' : 'get'))]);
+const short = plays.map(ops => buffer.replayBuffer(ops, 3, 6).steps);
+check(5, '四種狀態分得清楚：空了還有得下載、滿了還有得下載、下載完還沒播完、全部播完', '6段，後面12個動作的4096種按法全部跑過，每一步都檢查，出錯的步數', 0, short.reduce((wrong, steps) => wrong + steps.filter((step, i) => {
+  const all = step.tray.filter(Boolean).length, after = steps[i + 1];
+  if (step.next !== null && step.next > 6) return true;
+  if (step.loaded !== (step.next === null) || step.ended !== (step.next === null && all === 0)) return true;
+  if (step.play === 'wait') return all > 0 || step.next === null;
+  if (step.play === 'end') return !step.ended;
+  if (step.link === 'full') return all < 3 || step.next === null;
+  if (step.playing === 'wait' && all > 0) return !(after && after.auto && typeof after.play === 'number');
+  if (step.blocked && all < 3) return !(after && after.auto && after.link === 'down');
+  return false;
+}).length, 0));
+check(5, '播完以後不管再按什麼，都不會再出現等待', '同樣4096種按法', 0, short.filter(steps => { const at = steps.findIndex(step => step.ended); return at >= 0 && steps.slice(at).some(step => step.play === 'wait' || step.playing === 'wait' || step.link === 'full' || step.link === 'down'); }).length);
+
+const cards = (moves, slots = 3, total = 10) => buffer.replayCards([...moves], slots, total).steps;
+const place = step => [step.empties, step.fulls, step.hands.d === null ? 0 : 1, step.hands.p === null ? 0 : 1];
+check(5, '牌子：下載和播放各做一輪，牌從空位牌、手上、片段牌、手上，再回到空位牌', '下載3個動作、播放3個動作（空位牌、片段牌、下載手上、播放手上）', [[2, 0, 1, 0], [2, 0, 1, 0], [2, 1, 0, 0], [2, 0, 0, 1], [2, 0, 0, 1], [3, 0, 0, 0]], cards('dddppp').map(place));
+check(5, '牌子：放片段之前手上一定有空位牌，拿片段之前手上一定有片段牌', '下載、播放各做一輪', [true, true], [(step => step.hands.d !== null && step.got === 1)(cards('dd')[1]), (step => step.hands.p !== null && step.play === 1)(cards('dddpp')[4])]);
+check(5, '牌子：空位牌拿完，下載停下來等，不會放進去', '下載4輪', ['wait', true, 0, 3, [1, 2, 3]], (step => [step.kind, step.blocked, step.empties, step.fulls, step.tray])(cards('DDDD').slice(-1)[0]));
+check(5, '牌子：播放交回空位牌，正在等的下載馬上拿到，自己把那一輪做完', '下載4輪、播放1輪', ['d', [0, 3, 0, 0], [4, 2, 3], ['work', 'give']], (steps => { const at = steps.findIndex(step => step.wake); return [steps[at].wake, place(steps[steps.length - 1]), steps[steps.length - 1].tray, steps.slice(at + 1).map(step => step.kind)]; })(cards('DDDDP')));
+check(5, '牌子：反過來，片段牌拿完，播放停下來等，下載交牌就醒', '播放1輪、下載1輪', [['wait', true], 'p', 1], (steps => [[steps[0].kind, steps[0].playing === 'wait'], steps.find(step => step.wake).wake, steps[steps.length - 1].shown])(cards('PD')));
+check(5, '牌子：全部播完之後，播放沒有事可以做，不是在等', '2段：下載2輪、播放3輪', ['rest', false, true], (step => [step.kind, step.waits.p, step.ended])(cards('DDPPP', 3, 2).slice(-1)[0]));
+const walks = Array.from({ length: 16384 }, (_, n) => Array.from({ length: 14 }, (_, i) => (n >> i & 1 ? 'd' : 'p')).join('')).map(moves => cards(moves, 2, 3)).flat();
+check(5, '牌子：桌上的牌加手上的牌，永遠等於格數；片段照順序，沒有蓋掉也沒有少', '2格3段，14個動作的16384種順序全部跑過，每一步都檢查，出錯的步數', 0, walks.filter(step => place(step).reduce((a, b) => a + b) !== 2 || step.count > 2 || (step.got !== null && step.had[step.to] !== null) || (step.play !== null && step.play !== step.shown) || (step.from !== null && step.had.some(item => item !== null && item < step.play)) || (step.waits.d && step.empties > 0) || (step.waits.p && step.fulls > 0) || (step.ended && (step.waits.p || step.waits.d))).length);
+
 const random = fixtures.films.map(([net, total, slots, start]) => film(net, total, slots, start));
 check(5, '不管怎麼設定，段落都照順序、不重複、不會少', random.length + '題隨機，出錯的題數', 0, random.filter((show, i) => { const seen = show.steps.map(step => step.play).filter(Number.isInteger); return seen.some((n, at) => n !== at + 1) || (show.finished && seen.length !== fixtures.films[i][1]); }).length);
 check(5, '暫存區不會放超過格數，也不會變成負的', random.length + '題隨機，每一秒都檢查', 0, random.filter((show, i) => show.steps.some(step => step.count < 0 || step.count > fixtures.films[i][2] || step.count !== step.tray.filter(Boolean).length)).length);

@@ -260,6 +260,26 @@ def film(net, total, slots, start):
     return [len([part for part in waits.split(".") if part]), waits.count("w"), len(seen), wasted, seen]
 
 
+def slow_film(net, total, slots, start, each):
+    tray, coming, left, seen, wasted, half = deque(), 1, each, [], [], []
+    while sum(isinstance(item, int) for item in seen) < total and len(seen) < 40:
+        now = len(seen) + 1
+        if not any(net) and now > max(len(net), start + 1):
+            break
+        seen.append("s" if now <= start else tray.popleft() if tray else "w")
+        if coming <= total and net[(now - 1) % len(net)]:
+            if left > 1:
+                left -= 1
+                half.append(now)
+            elif len(tray) < slots:
+                tray.append(coming)
+                coming, left = coming + 1, each
+            else:
+                wasted.append(now)
+    turns = sum(1 for old, new in zip(["s"] + seen, seen) if new == "w" and old != "w")
+    return [turns, seen.count("w"), len(seen), wasted, half, seen]
+
+
 rng = random.Random(20261225)
 schedules = []
 for number in range(300):
@@ -298,6 +318,13 @@ for number in range(2000):
     films.append(["".join(map(str, net)), total, slots, start, film(net, total, slots, start)])
 
 
+slow = []
+for number in range(1500):
+    net = [int(rng.random() < (1, 0.85, 0.6)[number % 3]) for _ in range(rng.randint(1, 20))]
+    total, slots, start, each = rng.randint(1, 12), rng.randint(1, 12), rng.randint(1, 20), rng.randint(1, 5)
+    slow.append(["".join(map(str, net)), total, slots, start, each, slow_film(net, total, slots, start, each)])
+
+
 def first_better(size, kinds):
     tried, length = 0, 0
     while True:
@@ -312,5 +339,5 @@ def first_better(size, kinds):
 
 
 with open(__file__.replace("make_fixtures.py", "fixtures.json"), "w", encoding="utf-8") as file:
-    json.dump({"schedules": schedules, "paging": paging, "sync": sync, "locks": locks, "films": films, "shortest": first_better(3, 4)}, file, separators=(",", ":"))
-print(len(schedules), len(paging) * 4, len(sync), len(locks), len(films))
+    json.dump({"schedules": schedules, "paging": paging, "sync": sync, "locks": locks, "films": films, "slow": slow, "shortest": first_better(3, 4)}, file, separators=(",", ":"))
+print(len(schedules), len(paging) * 4, len(sync), len(locks), len(films), len(slow))

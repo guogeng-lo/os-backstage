@@ -1,26 +1,27 @@
 /*! OS：幕後 | Copyright (c) 2026 guogeng-lo | 保留所有權利，見LICENSE.txt */
-const BUFFER_LIMITS = { total: 12, slots: 12, start: 20, net: 20, seconds: 40 };
+const BUFFER_LIMITS = { total: 12, slots: 12, start: 20, net: 20, each: 5, seconds: 40 };
 
 function checkBuffer(setup) {
   const problems = [];
   const outside = (value, min, max) => !Number.isInteger(value) || value < min || value > max;
   if (!Array.isArray(setup.net) || outside(setup.net.length, 1, BUFFER_LIMITS.net) || setup.net.some(value => value !== 0 && value !== 1)) problems.push({ field: 'net' });
   for (const field of ['total', 'slots', 'start']) if (outside(setup[field], 1, BUFFER_LIMITS[field])) problems.push({ field: field });
+  if (setup.each !== undefined && outside(setup.each, 1, BUFFER_LIMITS.each)) problems.push({ field: 'each' });
   return problems;
 }
 
 function simulateBuffer(setup) {
   const problems = checkBuffer(setup);
   if (problems.length > 0) throw new RangeError('暫存區輸入不合理：' + problems.map(problem => problem.field).join('、'));
-  const { net, total, slots, start } = setup;
+  const { net, total, slots, start, each = 1 } = setup;
   const tray = new Array(slots).fill(null);
   const steps = [];
-  let write = 0, read = 0, count = 0, got = 0, shown = 0, stalls = 0, waited = 0;
+  let write = 0, read = 0, count = 0, got = 0, shown = 0, stalls = 0, waited = 0, ready = 0;
   const dead = net.every(value => value === 0);
   const limit = dead ? Math.min(BUFFER_LIMITS.seconds, Math.max(net.length, start + 1)) : BUFFER_LIMITS.seconds;
   while (shown < total && steps.length < limit) {
     const second = steps.length + 1;
-    const step = { second: second, had: tray.slice(), read: read, write: write, play: 'save', from: null, link: 'cut', got: null, to: null, over: null };
+    const step = { second: second, had: tray.slice(), read: read, write: write, play: 'save', from: null, link: 'cut', got: null, to: null, over: null, part: [ready / each, ready / each] };
     if (second > start) {
       if (count > 0) {
         step.play = tray[read];
@@ -37,14 +38,20 @@ function simulateBuffer(setup) {
     }
     if (got === total) step.link = 'rest';
     else if (net[(second - 1) % net.length] === 1) {
-      if (count < slots) {
-        step.link = 'down';
-        step.got = ++got;
-        step.to = write;
-        tray[write] = got;
-        write = (write + 1) % slots;
-        count++;
-      } else step.link = 'full';
+      if (ready === each - 1 && count === slots) step.link = 'full';
+      else {
+        step.link = 'load';
+        step.part[1] = ++ready / each;
+        if (ready === each) {
+          ready = 0;
+          step.link = 'down';
+          step.got = ++got;
+          step.to = write;
+          tray[write] = got;
+          write = (write + 1) % slots;
+          count++;
+        }
+      }
     }
     step.tray = tray.slice();
     step.count = count;

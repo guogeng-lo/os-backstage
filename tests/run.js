@@ -464,6 +464,22 @@ fixtures.films.forEach(([, , , , [stalls, waited, end, wasted, seen]], i) => {
 });
 check(5, '和另一套獨立寫的Python逐秒比對', fixtures.films.length + '題隨機，不一致的題數', 0, mismatch);
 
+const slow = (slots, start, each = 2, total = 10) => buffer.simulateBuffer({ net: [1], total: total, slots: slots, start: start, each: each });
+check(5, '很慢的網路：每2秒下載好1段，第1段第2秒才好', '10段，前6秒哪一秒下載好', [null, 1, null, 2, null, 3], slow(12, 2).steps.slice(0, 6).map(step => step.got));
+check(5, '很慢的網路：3格先等2秒、12格先等2秒、3格先等11秒、4格先等11秒、5格先等11秒、12格先等11秒', '途中等幾秒、第幾秒播完', [[9, 21], [9, 21], [4, 25], [2, 23], [0, 21], [0, 21]], [[3, 2], [12, 2], [3, 11], [4, 11], [5, 11], [12, 11]].map(([slots, start]) => (({ waited, end }) => [waited, end])(slow(slots, start))));
+check(5, '很慢的網路：先等11秒，至少要5格途中才不會轉圈', '10段，1到12格全部試過', [5, 6, 7, 8, 9, 10, 11, 12], Array.from({ length: 12 }, (_, i) => i + 1).filter(slots => slow(slots, 11).stalls === 0));
+check(5, '很慢的網路：4格以下，不管先等幾秒途中都會轉圈', '1到4格，先等1到20秒全部試過', 0, [1, 2, 3, 4].reduce((sum, slots) => sum + Array.from({ length: 20 }, (_, i) => slow(slots, i + 1)).filter(show => show.stalls === 0).length, 0));
+check(5, '很慢跟斷線分得開：從頭到尾沒有一秒是斷線，也看得出下載到一半', '3格、先等2秒', [0, ['load', 'down'], [0, .5], [.5, 1]], (show => [show.steps.filter(step => step.link === 'cut').length, show.steps.slice(0, 2).map(step => step.link), show.steps[0].part, show.steps[1].part])(slow(3, 2)));
+check(5, '下載到一半斷線，進度停在那裡，通了再接著下載', '時間表1001，3段、3格、先存1秒、每段2秒', ['load', 'cut', 'cut', 'down'], buffer.simulateBuffer({ net: [1, 0, 0, 1], total: 3, slots: 3, start: 1, each: 2 }).steps.slice(0, 4).map(step => step.link));
+check(5, '每段1秒，和原本沒有這個設定的時候一模一樣', '2000題隨機，不一樣的題數', 0, fixtures.films.filter(([net, total, slots, start], i) => JSON.stringify(buffer.simulateBuffer({ net: bits(net), total: total, slots: slots, start: start, each: 1 })) !== JSON.stringify(random[i])).length);
+check(5, '不合理的下載秒數會擋下來', '0秒、6秒、1.5秒', 3, refused([() => slow(3, 1, 0), () => slow(3, 1, 6), () => slow(3, 1, 1.5)]));
+mismatch = 0;
+fixtures.slow.forEach(([net, total, slots, start, each, want]) => {
+  const show = buffer.simulateBuffer({ net: bits(net), total: total, slots: slots, start: start, each: each }), pick = link => show.steps.filter(step => step.link === link).map(step => step.second);
+  if (JSON.stringify(want) !== JSON.stringify([show.stalls, show.waited, show.end, pick('full'), pick('load'), show.steps.map(step => (step.play === 'save' ? 's' : step.play === 'wait' ? 'w' : step.play))])) mismatch++;
+});
+check(5, '每段要下載1到5秒，和另一套獨立寫的Python逐秒比對', fixtures.slow.length + '題隨機，不一致的題數', 0, mismatch);
+
 const titles = { 1: '第1站：CPU排程', 2: '第2站：程序同步', 4: '第2站延伸：死結', 3: '第3站：頁面置換', 5: '第4站：暫存區' };
 const failed = rows.filter(row => !row.pass);
 let report = '# 自動測試結果\n\n執行方式：`node tests/run.js`\n\n共' + rows.length + '項，通過' + (rows.length - failed.length) + '項。\n';

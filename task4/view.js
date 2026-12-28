@@ -4,19 +4,20 @@ const BUFFER_EXAMPLES = [
   { name: '按下去就播', ask: '按下去就播，途中會轉圈幾次？', net: '11011111100110', total: 10, slots: 3, start: 1 },
   { name: '多存1秒', ask: '先存5秒，會比先存4秒更順嗎？', net: '11011111100110', total: 10, slots: 3, start: 5, other: { slots: 3, start: 4 } },
   { name: '一次斷5秒', ask: '3個位子和6個位子，哪一個撐得過去？', net: '111111000001111', total: 10, slots: 3, start: 3, other: { slots: 6, start: 6 } },
-  { name: '網路很慢', ask: '12個位子會比3個位子順嗎？', net: '10', total: 10, slots: 3, start: 1, other: { slots: 12, start: 1 } },
+  { name: '網路很慢', ask: '1段要下載2秒，12個位子會比3個位子順嗎？', net: '1', each: 2, total: 10, slots: 3, start: 2, other: { slots: 12, start: 2 } },
+  { name: '一下通一下斷', ask: '通1秒就斷1秒，12個位子會比3個位子順嗎？', net: '10', total: 10, slots: 3, start: 1, other: { slots: 12, start: 1 } },
   { name: '小挑戰：最少幾個位子', ask: '途中都不轉圈，最少要幾個位子？', net: '1110001110011', total: 12, slots: 2, start: 2 }
 ];
-function leastStart(net, total, slots) {
+function leastStart(net, total, slots, each = 1) {
   for (let start = 1; start <= BUFFER_LIMITS.start; start++) {
-    const run = simulateBuffer({ net: net, total: total, slots: slots, start: start });
+    const run = simulateBuffer({ net: net, total: total, slots: slots, start: start, each: each });
     if (run.finished && run.stalls === 0) return { start: start, end: run.end };
   }
   return null;
 }
 
 function mountBuffer(root) {
-  const setupOf = item => ({ net: bitsOf(item.net), total: item.total, slots: item.slots, start: item.start, other: item.other ? Object.assign({}, item.other) : null });
+  const setupOf = item => ({ net: bitsOf(item.net), each: item.each || 1, total: item.total, slots: item.slots, start: item.start, other: item.other ? Object.assign({}, item.other) : null });
   const state = Object.assign({ example: 0, at: 0, begun: false, playing: false, speed: 1, hold: 0, curve: false }, setupOf(BUFFER_EXAMPLES[0]), fromAddress() || {});
   let main = null;
   let side = null;
@@ -25,20 +26,21 @@ function mountBuffer(root) {
     const query = new URLSearchParams(location.search);
     const net = query.get('net') || '', whole = name => (/^\d{1,3}$/.test(query.get(name) || '') ? Number(query.get(name)) : NaN);
     if (!/^[01]+$/.test(net)) return null;
-    const setup = { net: bitsOf(net), total: whole('total'), slots: whole('slots'), start: whole('start') };
+    const setup = { net: bitsOf(net), each: query.has('each') ? whole('each') : 1, total: whole('total'), slots: whole('slots'), start: whole('start') };
     if (checkBuffer(setup).length) return null;
     const pair = (query.get('vs') || '').match(/^(\d{1,3})-(\d{1,3})$/), other = pair ? { slots: Number(pair[1]), start: Number(pair[2]) } : null;
     const fits = other && checkBuffer(Object.assign({}, setup, other)).length === 0;
     return Object.assign(setup, { example: -1, other: fits ? other : null, curve: query.has('curve') });
   }
   function address() {
-    return '?lab=stream&net=' + state.net.join('') + '&total=' + state.total + '&slots=' + state.slots + '&start=' + state.start + (state.other ? '&vs=' + state.other.slots + '-' + state.other.start : '') + (state.curve ? '&curve' : '');
+    return '?lab=stream&net=' + state.net.join('') + (state.each > 1 ? '&each=' + state.each : '') + '&total=' + state.total + '&slots=' + state.slots + '&start=' + state.start + (state.other ? '&vs=' + state.other.slots + '-' + state.other.start : '') + (state.curve ? '&curve' : '');
   }
 
   const examplePick = el('select', { 'aria-label': '換一題', onchange: () => load(Object.assign(setupOf(BUFFER_EXAMPLES[Number(examplePick.value)]), { example: Number(examplePick.value) })) }, BUFFER_EXAMPLES.map((item, i) => el('option', { value: i }, item.name)), el('option', { value: -1, disabled: true }, '自己改的'));
   const change = act => { act(); state.example = -1; restart(); };
   const number = (label, name, low, high) => stepper(label, () => state[name], value => change(() => { state[name] = value; }), low, high);
   const total = number('影片有幾段', 'total', 1, BUFFER_LIMITS.total);
+  const each = number('1段要下載幾秒', 'each', 1, BUFFER_LIMITS.each);
   const length = stepper('網路時間表有幾秒', () => state.net.length, value => change(() => { state.net = Array.from({ length: value }, (_, i) => (i < state.net.length ? state.net[i] : 1)); }), 1, BUFFER_LIMITS.net);
   const bits = el('div', { class: 'bits', role: 'group', 'aria-label': '每一秒網路通不通，點一下就換' });
   const all01 = bit => change(() => { state.net = state.net.map(() => bit); });
@@ -50,7 +52,7 @@ function mountBuffer(root) {
   const swap = el('button', { class: 'small', onclick: () => change(() => { const { slots, start } = state; Object.assign(state, state.other, { other: { slots: slots, start: start } }); }) }, '兩組對調');
   const pair = el('div', { class: 'second' }, otherSlots.node, otherStart.node);
   const bench = el('div', { class: 'bench' },
-    section(1, '影片和網路', examplePick, total.node, length.node, bits, el('div', { class: 'plans' }, el('button', { class: 'small', onclick: () => all01(1) }, '全部都通'), el('button', { class: 'small', onclick: () => all01(0) }, '全部斷線'), el('button', { class: 'small', onclick: () => surprise() }, '隨機出一題')), el('p', { class: 'hint' }, '影片1段播1秒，網路通的時候1秒下載1段。時間表走完會從頭再來一次。')),
+    section(1, '影片和網路', examplePick, total.node, each.node, length.node, bits, el('div', { class: 'plans' }, el('button', { class: 'small', onclick: () => all01(1) }, '全部都通'), el('button', { class: 'small', onclick: () => all01(0) }, '全部斷線'), el('button', { class: 'small', onclick: () => surprise() }, '隨機出一題')), el('p', { class: 'hint' }, '影片1段播1秒。網路通的時候才會下載，斷線就先停著，通了再接著下載。時間表走完會從頭再來一次。')),
     section(2, '怎麼存', null, slots.node, start.node, el('div', { class: 'plans' }, versus, swap), pair, el('p', { class: 'hint' }, '每一秒先看要不要播，再看能不能下載。這一秒下載好的，下一秒才能播。')));
   const fold = foldBench(root, bench);
 
@@ -63,12 +65,12 @@ function mountBuffer(root) {
   const bar = playbar({ toggle: toggle, move: move, speed: value => { state.speed = value; } });
   root.append(el('div', { class: 'show' }, say, tables, sum, curveBox, bar.node));
 
-  const run = item => simulateBuffer({ net: state.net, total: state.total, slots: item.slots, start: item.start });
+  const run = item => simulateBuffer({ net: state.net, each: state.each, total: state.total, slots: item.slots, start: item.start });
   const last = () => Math.max(main.end, side ? side.end : 0);
   const called = item => item.slots + '個位子，先存' + item.start + '秒';
 
   function load(setup) {
-    Object.assign(state, { example: -1, other: null, curve: false }, setup);
+    Object.assign(state, { example: -1, each: 1, other: null, curve: false }, setup);
     restart();
   }
   function surprise() {
@@ -88,13 +90,13 @@ function mountBuffer(root) {
     main = run(state);
     side = state.other ? run(state.other) : null;
     examplePick.value = state.example;
-    for (const item of [total, length, slots, start, otherSlots, otherStart]) item.show();
+    for (const item of [total, each, length, slots, start, otherSlots, otherStart]) item.show();
     const held = bits.contains(document.activeElement) ? [...bits.children].indexOf(document.activeElement) : -1;
     bits.replaceChildren(...state.net.map((bit, i) => el('button', { class: bit ? 'on' : '', 'aria-pressed': Boolean(bit), 'aria-label': '第' + (i + 1) + '秒，' + (bit ? '通' : '斷'), onclick: () => change(() => { state.net[i] = 1 - bit; }) }, el('small', {}, String(i + 1)), bit ? '通' : '斷')));
     if (held >= 0 && bits.children[held]) bits.children[held].focus({ preventScroll: true });
     versus.textContent = state.other ? '不用比了' : '跟另一組比';
     pair.hidden = swap.hidden = !state.other;
-    fold.say(state.total + '段，' + called(state) + (state.other ? '，跟' + called(state.other) + '比' : ''));
+    fold.say(state.total + '段，' + (state.each > 1 ? '1段下載' + state.each + '秒，' : '') + called(state) + (state.other ? '，跟' + called(state.other) + '比' : ''));
     grids = [[main, state], ...(side ? [[side, state.other]] : [])].map(([result, item]) => makeTable(result, item));
     tables.classList.toggle('pair', side !== null);
     tables.replaceChildren(...grids.map(grid => grid.node));
@@ -114,7 +116,7 @@ function mountBuffer(root) {
       el('tbody', {}, ROWS.map(([key, name, term]) => el('tr', {}, el('th', { scope: 'row' }, name, term ? el('small', {}, term) : null), Array.from({ length: count }, (_, i) => { const cell = el('td'); if (cells[i]) cells[i][key] = cell; else cell.className = 'none'; return cell; })))))));
     return { node: node, scroll: node.lastChild, cells: cells, facts: facts, spots: spots, item: item };
   }
-  const LOOK = { net: step => (step.bit ? ['通', 'on'] : ['斷', 'off']), got: step => (step.link === 'down' ? [String(step.got), ''] : step.link === 'full' ? ['滿', 'full'] : step.link === 'rest' ? ['好了', 'soft'] : ['', '']), play: step => (step.play === 'save' ? ['先存', 'soft'] : step.play === 'wait' ? ['在等', 'no'] : [String(step.play), 'yes']), full: step => [String(step.count), 'fill'], empty: (step, item) => [String(item.slots - step.count), ''] };
+  const LOOK = { net: step => (step.bit ? ['通', 'on'] : ['斷', 'off']), got: step => (step.link === 'down' ? [String(step.got), ''] : step.link === 'load' ? [step.next + '…', 'soft'] : step.link === 'full' ? ['滿', 'full'] : step.link === 'rest' ? ['好了', 'soft'] : ['', '']), play: step => (step.play === 'save' ? ['先存', 'soft'] : step.play === 'wait' ? ['在等', 'no'] : [String(step.play), 'yes']), full: step => [String(step.count), 'fill'], empty: (step, item) => [String(item.slots - step.count), ''] };
   function paintTable(grid, result) {
     const item = grid.item, done = Math.min(state.at, result.end), fork = side ? firstFork() : -1;
     grid.cells.forEach((column, i) => {
@@ -154,7 +156,7 @@ function mountBuffer(root) {
     for (let i = 0; i < many; i++) if (main.steps[i].play !== side.steps[i].play || main.steps[i].link !== side.steps[i].link) return i;
     return main.end === side.end ? -1 : many;
   }
-  const net = (step, item) => (step.link === 'down' ? '下載第' + step.got + '段' : step.link === 'cut' ? '網路斷了，沒有下載' : step.link === 'full' ? '網路是通的，可是' + item.slots + '個位子都滿了，沒有地方放' : state.total + '段都下載好了');
+  const net = (step, item) => (step.link === 'down' ? '下載第' + step.got + '段' : step.link === 'load' ? '第' + step.next + '段還在下載' : step.link === 'cut' ? '網路斷了，沒有下載' : step.link === 'full' ? '網路是通的，可是' + item.slots + '個位子都滿了，沒有地方放' : state.total + '段都下載好了');
   const screen = step => (step.play === 'save' ? '還沒開始播，先存著' : step.play === 'wait' ? '在轉圈，等第' + (step.shown + 1) + '段' : '播第' + step.play + '段');
   const parts = (result, item) => '開始播之前等' + Math.min(item.start, result.end) + '秒，途中等' + result.waited + '秒，加起來等' + (Math.min(item.start, result.end) + result.waited) + '秒。';
   function ending(result, item) {
@@ -191,7 +193,7 @@ function mountBuffer(root) {
     if (side) paintTable(grids[1], side);
     speak();
     const over = state.at >= last();
-    sum.replaceChildren(el('span', { class: 'key' }, el('i', { class: 'no' }, '等'), '途中轉圈'), el('span', { class: 'key' }, el('i', { class: 'lost' }, '滿'), '網路通，但是沒有空位'), el('button', { class: 'link', 'aria-expanded': state.curve, onclick: () => { state.curve = !state.curve; saveAddress(address()); layout(); } }, state.curve ? '收起每種位子數' : '看每種位子數的結果'));
+    sum.replaceChildren(el('span', { class: 'key' }, el('i', { class: 'no' }, '等'), '途中轉圈'), el('span', { class: 'key' }, el('i', { class: 'lost' }, '滿'), '網路通，但是沒有空位'), state.each > 1 ? el('span', { class: 'key' }, el('i', { class: 'soft' }, '…'), '還在下載') : '', el('button', { class: 'link', 'aria-expanded': state.curve, onclick: () => { state.curve = !state.curve; saveAddress(address()); layout(); } }, state.curve ? '收起每種位子數' : '看每種位子數的結果'));
     curveBox.hidden = !state.curve;
     if (state.curve) drawEach();
     bar.show({ playing: state.playing, over: over, at: state.at, text: '第' + state.at + '秒，共' + last() + '秒' });
@@ -201,7 +203,7 @@ function mountBuffer(root) {
     const mark = address();
     if (drawn === mark) return;
     drawn = mark;
-    const list = Array.from({ length: BUFFER_LIMITS.slots }, (_, i) => ({ slots: i + 1, now: run({ slots: i + 1, start: state.start }), way: leastStart(state.net, state.total, i + 1) }));
+    const list = Array.from({ length: BUFFER_LIMITS.slots }, (_, i) => ({ slots: i + 1, now: run({ slots: i + 1, start: state.start }), way: leastStart(state.net, state.total, i + 1, state.each) }));
     const soon = Math.min(...list.filter(item => item.way).map(item => item.way.end)), best = list.find(item => item.way && item.way.end === soon);
     const row = (name, value) => el('tr', {}, el('th', { scope: 'row' }, name), list.map(item => el('td', { class: item.slots === state.slots ? 'now' : '' }, value(item))));
     curveBox.replaceChildren(el('p', { class: 'chart-name' }, el('b', {}, '1到12個位子，各會怎樣'), el('small', {}, best ? '途中都不轉圈，又最早播完：' + best.slots + '個位子，先存' + best.way.start + '秒' : '這段網路，不管幾個位子都沒辦法不轉圈')), el('div', { class: 'scroll frames', tabindex: 0, role: 'group', 'aria-label': '每種位子數的結果' }, el('table', { class: 'each' }, el('thead', {}, el('tr', {}, el('th', { scope: 'row' }, '幾個位子'), list.map(item => el('th', { scope: 'col', class: item.slots === state.slots ? 'now' : '' }, el('button', { 'aria-label': '換成' + item.slots + '個位子', onclick: () => change(() => { state.slots = item.slots; }) }, String(item.slots)))))), el('tbody', {}, row('先存' + state.start + '秒，轉圈幾次', item => (item.now.finished ? String(item.now.stalls) : '沒播完')), row('至少先存幾秒才不轉圈', item => (item.way ? String(item.way.start) : '不行')), row('那樣第幾秒播完', item => (item.way ? String(item.way.end) : ''))))));

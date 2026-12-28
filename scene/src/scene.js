@@ -391,15 +391,16 @@ export async function createScene(canvas, A, options = {}) {
     const material = card(stage), plane = new THREE.PlaneGeometry(.34, .34);
     cards = [0, 1, 2, 3].map(() => { const mesh = new THREE.Mesh(plane, material); mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, out)); mesh.renderOrder = 7; mesh.visible = false; scene.add(mesh); return mesh; });
   }
-  const reel = [1, 2].map(n => { const map = stage.stream.film(n).clone(); map.channel = tex.screen.channel; map.flipY = tex.screen.flipY; map.needsUpdate = true; return map; });
-  cinema.material.map = reel[0];
+  const reel = {};
+  for (const n of [1, 2, 9, 10]) { const map = stage.stream.film(n).clone(); map.channel = tex.screen.channel; map.flipY = tex.screen.flipY; map.needsUpdate = true; reel[n] = map; }
+  cinema.material.map = reel[1];
   let movie = null;
   function setFilm(now) {
     movie = now;
     const material = now ? cinema.material : panel.material;
     for (const mesh of screens) mesh.material = material;
     if (now) {
-      cinema.material.map = reel[now.n - 1];
+      cinema.material.map = reel[now.n];
       cinema.set({ Pan: now.part, Veil: now.wait ? .82 : 0, Spin: now.wait ? 0 : -1, Done: (now.n - 1 + now.part) / 10, Load: now.load / 10, Icon: 1, Total: 10 });
     }
     dirty = true;
@@ -482,7 +483,7 @@ export async function createScene(canvas, A, options = {}) {
   function upload() {
     const maps = new Set([...stage.counter.prepare(), ...stage.pages.prepare(), ...stage.stream.prepare()].map(material => material.map));
     stage.scene.traverse(o => { if (o.material) { maps.add(o.material.map); maps.add(o.material.userData.done); } });
-    for (const map of reel) maps.add(map);
+    for (const map of Object.values(reel)) maps.add(map);
     for (const map of maps) if (map) renderer.initTexture(map);
   }
 

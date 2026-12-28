@@ -164,12 +164,14 @@ function tell(say, note) {
   $('#talk').classList.add('fresh');
 }
 function offer(...buttons) {
-  const list = buttons.filter(Boolean).map(item => el('button', { class: item.quiet ? 'quiet' : item.choice ? 'choice' + (item.on ? ' on' : '') : 'main', 'aria-pressed': item.on === undefined ? null : String(Boolean(item.on)), disabled: Boolean(item.off), onclick: item.act, 'aria-expanded': item.open === undefined ? null : String(item.open) }, item.icon ? icon(item.icon) : null, item.text, item.open === undefined ? null : icon('down')));
+  const list = buttons.filter(Boolean).map(item => el('button', { class: item.quiet ? 'quiet' : item.choice ? 'choice' + (item.tab ? ' tab' : '') + (item.on ? ' on' : '') : 'main', 'aria-pressed': item.on === undefined ? null : String(Boolean(item.on)), disabled: Boolean(item.off), onclick: item.act, 'aria-expanded': item.open === undefined ? null : String(item.open) }, item.icon ? icon(item.icon) : null, item.text, item.open === undefined ? null : icon('down')));
   $('#acts').replaceChildren(...list);
+  app.scene.wake();
   if (buttons.some(item => item && item.next)) guide.ended = true;
   $('#guide').classList.toggle('stack', list.length > 2);
   $('#hurry').hidden = !guide.busy;
   paintAgain();
+  if (slim() && $('#acts').offsetWidth + $('#again').offsetWidth > $('#guide').offsetWidth * .42) $('#guide').classList.add('stack');
   const first = $('#acts .main') || $('#acts .choice:not([disabled])');
   if (first && document.activeElement !== $('#flag')) first.focus({ preventScroll: true });
 }
@@ -183,7 +185,11 @@ function pressAgain() {
   if (guide.busy) { guide.paused = !guide.paused; paintAgain(); return; }
   if (guide.replay) guide.replay();
 }
-function hold() { $('#talk').style.minHeight = ''; guide.busy = true; guide.paused = false; guide.replay = null; offer(); }
+function keepCard() {
+  const node = $('#guide');
+  if (guide.steps.steady) node.style.minHeight = Math.max(node.offsetHeight, parseFloat(node.style.minHeight) || 0) + 'px';
+}
+function hold() { keepCard(); $('#talk').style.minHeight = ''; guide.busy = true; guide.paused = false; guide.replay = null; offer(); }
 function free(...buttons) { guide.busy = false; offer(...buttons); rest(); }
 const next = text => ({ text: text, act: () => toStep(beside(1)), next: true });
 function carryOn(seconds, text) {
@@ -208,7 +214,7 @@ function toStep(index, jump) {
   if (index >= guide.steps.length) return;
   guide.index = index;
   guide.step = guide.steps[index];
-  $('#talk').style.minHeight = '';
+  $('#talk').style.minHeight = $('#guide').style.minHeight = '';
   Object.assign(guide, { tweens: [], run: null, reel: null, busy: false, paused: false, ended: false, replay: null, jump: Boolean(jump), status: null, sortable: false, flag: null, unset: false, dims: [], labels: [], stress: null, watch: 0, mark: null, trace: null, bare: false });
   Object.assign(table.state, { lift: null, held: null, leap: null });
   $('#orders').hidden = $('#causes').hidden = true;
@@ -369,7 +375,7 @@ function makePins(jobs) {
 function hang(node, name) {
   const at = app.scene.anchor(name);
   const half = node.offsetWidth / 2 + 6;
-  const lean = node.classList.contains('start') ? 0 : node.classList.contains('left') ? 1.2 * parseFloat(getComputedStyle(node).fontSize) : node.classList.contains('side') && (!narrow() || node.classList.contains('beside')) ? 0 : half - 6;
+  const lean = node.classList.contains('start') ? 0 : short() && node.classList.contains('flank') ? (node.classList.contains('d') ? node.offsetWidth : 0) : node.classList.contains('left') ? 1.2 * parseFloat(getComputedStyle(node).fontSize) : node.classList.contains('side') && (!narrow() || node.classList.contains('beside')) ? 0 : half - 6;
   const x = clamp(at.x, lean + 6, innerWidth - half * 2 + 6 + lean);
   const roof = (node.classList.contains('plate') && !node.classList.contains('side')) || node.id === 'chip-name' || node.id === 'photo-name' ? $('header').offsetHeight + node.offsetHeight + 6 : 0;
   node.style.transform = 'translate(' + x + 'px,' + Math.max(roof, at.y) + 'px)';
@@ -446,6 +452,7 @@ function paintPins() {
 function label(list) {
   all('.plate').forEach(node => node.remove());
   guide.labels = tagged(list);
+  app.scene.wake();
 }
 function tagged(list) {
   const items = list.map(item => Object.assign({ node: el(item.act ? 'button' : 'p', Object.assign({ class: 'plate ' + (item.look || ''), onclick: item.act, onpointerenter: item.enter, onpointerleave: item.leave }, item.props)) }, item));
@@ -459,6 +466,7 @@ function paintLabels(showing, settled) {
     const back = guide.reel && guide.reel.to < gear().at;
     const cue = item.cue && !back && (guide.busy || guide.step.open) ? item.cue() : null;
     const hot = Boolean(cue && cue.hot);
+    if (item.glow) item.node.classList.toggle('hot', Boolean(visible && item.glow()));
     if (item.node.dataset.said !== (hot ? cue.text : '')) { item.node.dataset.said = hot ? cue.text : ''; item.node.classList.remove('cue'); void item.node.offsetWidth; item.node.classList.toggle('cue', hot); }
     if (visible) put(item.node, true, typeof item.at === 'function' ? item.at() : item.at, cue ? cue.text : typeof item.text === 'function' ? item.text() : item.text);
     else item.node.classList.remove('on');
@@ -469,7 +477,7 @@ function yieldLabels() {
   const things = app.scene.stage.vital(app.scene.project);
   const kept = [];
   const rank = node => (node.classList.contains('cue') ? 0 : node.classList.contains('hot') ? 1 : 2);
-  const list = guide.labels.map(item => item.node).filter(node => node.classList.contains('on'));
+  const list = guide.labels.map(item => item.node).filter(node => node.classList.contains('on') && !(node.classList.contains('tip') && (narrow() || short()) && document.activeElement !== node));
   for (const node of list.sort((one, two) => rank(one) - rank(two))) {
     const a = node.getBoundingClientRect();
     const limit = node.classList.contains('aside') ? 0 : .04;
@@ -488,9 +496,29 @@ function yieldLabels() {
   }
 }
 
+function paintShade(item) {
+  const box = $('#shade');
+  if (!item) { if (box.dataset.drawn) { box.dataset.drawn = ''; box.replaceChildren(); } return; }
+  const spots = item.holes().map(shape => {
+    const xs = shape.map(p => p.x), ys = shape.map(p => p.y), left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), low = Math.max(...ys);
+    return [(left + right) / 2, (top + low) / 2, (right - left) * .92 + 14, (low - top) * 1.02 + 14].map(value => Math.round(value));
+  });
+  const mark = spots.join('|');
+  if (box.dataset.drawn !== mark) {
+    box.dataset.drawn = mark;
+    box.replaceChildren(
+      svg('defs', {}, svg('radialGradient', { id: 'soft' }, svg('stop', { offset: '.6', 'stop-color': '#000' }), svg('stop', { offset: '1', 'stop-color': '#000', 'stop-opacity': '0' })),
+        svg('mask', { id: 'lit' }, svg('rect', { width: '100%', height: '100%', fill: '#fff' }), ...spots.map(([x, y, rx, ry]) => svg('ellipse', { cx: x, cy: y, rx: rx, ry: ry, fill: 'url(#soft)' })))),
+      svg('rect', { width: '100%', height: '100%', fill: '#10141a', mask: 'url(#lit)' }));
+  }
+  box.style.opacity = item.amount();
+}
+
 function paintDims(settled, showing) {
   const box = $('#dims');
-  const list = guide.dims.filter(item => (item.kind === 'frame' ? settled : showing));
+  const shade = showing ? guide.dims.find(item => item.kind === 'shade' && item.amount() > .004) : null;
+  paintShade(shade);
+  const list = guide.dims.filter(item => item.kind !== 'shade' && (item.kind === 'frame' ? settled : showing));
   const lines = [];
   all('.dim').forEach(node => { if (!list.some(item => item.node === node)) node.remove(); });
   for (const item of list) {

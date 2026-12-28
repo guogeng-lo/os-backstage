@@ -11,10 +11,11 @@ const CELL = { w: 5.15, d: 3.45, lip: 1.25 };
 const TOKEN = { w: 3, h: .34, d: 2.2 };
 const BRICK = { w: 2.05, h: .6, d: 2.5 };
 const MOST = 12;
-const SHORT = 16, LONG = 20;
+const SHORT = 16, LONG = 22;
+const BEAT = { stall: .1, lift: .12, seen: .42, load: .18, ready: .76, land: .97, pick: .06, turned: .38, pass: .44, hold: .92 };
 const PLACES = {
-  wide: { net: [-14, 6.1], tray: [-2.55, 6.1], screen: [11.5, 6.1, 10.4, 7.2], rail: [-2.6], duel: [[6.4], [-1.8]], per: [16, 20], room: 34.4, wells: 1, many: [.82, .5], cards: { E: [-8.2, -4], F: [3.1, -4], D: [-14, -.4], P: [11.5, -.4] }, gap: 3.35 },
-  tall: { net: [-6.3, 14.2], tray: [0, 3.1], screen: [4.1, 14.2, 11.2, 7.2], rail: [-3.7, -9.1], duel: [[11.6, 6.6], [-1.2, -6.2]], per: [8, 10], room: 19.8, wells: 1.06, many: [.84, .6], cards: { E: [-5.05, -10], F: [5.05, -10], D: [-6.6, -4.1], P: [6.6, -4.1] }, gap: 3.12 }
+  wide: { net: [-14, 6.1], tray: [-2.55, 6.1], screen: [11.5, 6.1, 10.4, 7.2], rail: [-2.6], tape: [-2.6], duel: [[6.4], [-1.8]], per: [SHORT, LONG], room: 34.4, wells: 1, gate: .19, many: [.82, .5], cards: { E: [-8.2, -3.7], F: [3.1, -3.7], D: [-14, -.3], P: [11.5, -.3] }, gap: 3.35 },
+  tall: { net: [-6.3, 14.2], tray: [0, 3.9], screen: [4.1, 14.2, 11.2, 7.2], rail: [-3.75, -9.15], tape: [-5.7], duel: [[11.6, 6.6], [-1.2, -6.2]], per: [SHORT / 2, LONG / 2], room: 19.8, wells: 1.06, gate: .27, many: [.84, .6], cards: { E: [-5.05, -8.1], F: [5.05, -8.1], D: [-6.6, -3.4], P: [6.6, -3.4] }, gap: 3.12 }
 };
 
 export function createStream(THREE, tools) {
@@ -23,7 +24,7 @@ export function createStream(THREE, tools) {
   group.visible = false;
   tools.group.add(group);
   let P = PLACES.wide;
-  const state = { ops: [], at: 0, slots: 3, total: 10, net: [], known: 0, seen: 0, seconds: SHORT, ruler: 1, marks: 1, spots: [], peek: -1, rows: [], duel: 0, morph: 0, cards: 0, spin: 0 };
+  const state = { ops: [], at: 0, slots: 3, total: 10, net: [], known: 0, seen: 0, seconds: SHORT, ruler: 1, marks: 1, times: 1, spots: [], peek: -1, rows: [], duel: 0, morph: 0, cards: 0, pads: { E: 1, F: 1, D: 1, P: 1 }, ghost: 1, knock: 0, spin: 0 };
   const add = mesh => { shaded(mesh); group.add(mesh); return mesh; };
   const set = (mesh, u, h, v, size = 1) => { mesh.position.set(u, h, -v); mesh.scale.setScalar(size); mesh.visible = size > .01; };
   const wear = (mesh, material) => { if (mesh.material !== material) mesh.material = material; };
@@ -49,6 +50,18 @@ export function createStream(THREE, tools) {
   });
   const slab = carve(new RoundedBoxGeometry(CARD.w, CARD.h, CARD.d, 3, .13));
   const cards = cardSkins.map(material => add(new THREE.Mesh(slab, material)));
+  const ghostSkin = n => once('ghost' + n, () => {
+    const material = metal(paint(512, 336, (x, w, h) => {
+      x.drawImage(cardSkins[n - 1].map.image, 0, 0);
+      x.globalCompositeOperation = 'saturation'; x.fillStyle = '#808080'; x.fillRect(0, 0, w, h);
+      x.globalCompositeOperation = 'source-over'; x.fillStyle = 'rgba(186,192,198,.62)'; x.fillRect(0, 0, w, h);
+      x.strokeStyle = '#5b636b'; x.lineWidth = 13; x.lineCap = 'round'; x.beginPath(); x.moveTo(150, 30); x.lineTo(w - 36, 118); x.moveTo(w - 36, 30); x.lineTo(150, 118); x.stroke();
+    }));
+    material.metalness = .02;
+    material.roughness = .9;
+    return material;
+  });
+  const ghost = add(new THREE.Mesh(slab, cardSkins[0]));
 
   const coverShapes = [.98, 1.27].map(wide => {
     const w = CARD.w - .34, d = CARD.d - .34, notch = [wide, 1.0], s = new THREE.Shape();
@@ -75,6 +88,10 @@ export function createStream(THREE, tools) {
   const base = add(new THREE.Mesh(shape(5.8, 7.3, .4, .7), steel));
   const tray = add(new THREE.Mesh(shape(16.2, 5.6, .3, .6), blue));
   const wells = Array.from({ length: MOST }, () => add(new THREE.Mesh(shape(4.78, 3.2, .06, .3), deep)));
+  const goal = decal(4.3, 2.75, paint(430, 275, (x, w, h) => {
+    x.strokeStyle = 'rgba(255,255,255,.72)'; x.lineWidth = 7; x.lineCap = 'round'; x.setLineDash([22, 17]); x.beginPath(); x.roundRect(8, 8, w - 16, h - 16, 26); x.stroke();
+    x.fillStyle = '#ffffff'; x.font = font(64); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('下一個放', w / 2, h / 2 + 4);
+  }), group);
   const signal = [true, false].map(on => decal(4.3, 1.9, paint(430, 190, (x, w, h) => {
     x.strokeStyle = x.fillStyle = '#ffffff'; x.lineCap = x.lineJoin = 'round';
     x.lineWidth = 17; x.beginPath(); x.moveTo(104, 26); x.lineTo(104, 116); x.moveTo(66, 80); x.lineTo(104, 118); x.lineTo(142, 80); x.moveTo(48, 158); x.lineTo(160, 158); x.stroke();
@@ -145,12 +162,15 @@ export function createStream(THREE, tools) {
   const bricks = Array.from({ length: LONG * 2 }, () => add(new THREE.Mesh(brick, brickSkin('save'))));
   const slats = [0, 1, 2, 3].map(() => add(new THREE.Mesh(shape(P.room + .6, 2.3, .12, .25), pale)));
   const numbers = Array.from({ length: LONG * 2 }, (_, i) => decal(1.5, .75, once('number' + i % LONG, () => paint(128, 64, (x, w, h) => { x.fillStyle = '#30383f'; x.font = font(56); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(i % LONG + 1), w / 2, h / 2 + 3); })), group));
-  const LINKS = { down: ['通', '#2d6da8', '#ffffff'], full: ['沒位子', '#ff7a1a', '#15181c'], cut: ['斷', '', '#15181c'], rest: ['', '#aeb6bd', ''], on: ['通', '#8fb1d1', '#15181c'], off: ['斷', '', '#6b747c'], blank: ['', '', ''] };
+  const LINKS = { load: ['通', '#8fb1d1', '#15181c'], down: ['通', '#2d6da8', '#ffffff'], full: ['沒位子', '#ff7a1a', '#15181c'], cut: ['斷', '', '#15181c'], rest: ['', '#aeb6bd', ''], on: ['通', '#8fb1d1', '#15181c'], off: ['斷', '', '#6b747c'], blank: ['', '', ''] };
   const linkSkin = look => once('link' + look, () => paint(256, 128, (x, w, h) => {
     const [word, fill, ink] = LINKS[look];
     x.lineWidth = 9;
     x.beginPath(); x.roundRect(8, 8, w - 16, h - 16, 30);
-    if (fill) { x.fillStyle = fill; x.fill(); } else { x.strokeStyle = look === 'blank' ? 'rgba(57,65,74,.28)' : ink; if (look !== 'cut') x.setLineDash([20, 15]); x.stroke(); }
+    if (fill) {
+      x.fillStyle = fill; x.fill();
+      if (look === 'load') { x.save(); x.clip(); x.fillStyle = '#2d6da8'; x.fillRect(0, 0, w * .36, h); x.restore(); }
+    } else { x.strokeStyle = look === 'blank' ? 'rgba(57,65,74,.28)' : ink; if (look !== 'cut') x.setLineDash([20, 15]); x.stroke(); }
     x.fillStyle = ink || '#000'; x.font = font(word.length > 1 ? 72 : 84); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(word, w / 2, h / 2 + 5);
   }));
   const links = Array.from({ length: LONG }, () => decal(1.8, .9, linkSkin('blank'), group));
@@ -168,6 +188,7 @@ export function createStream(THREE, tools) {
     return { u: P.tray[0] + (i % g.cols - (g.cols - 1) / 2) * CELL.w * g.size, h: FLOOR + .42 + CARD.h / 2 * g.size, v: P.tray[1] + ((g.rows - 1) / 2 - Math.floor(i / g.cols)) * CELL.d * g.size, size: g.size };
   }
   const home = () => ({ u: P.net[0], h: FLOOR + .43 + CARD.h / 2, v: P.net[1] - 1.35, size: 1.12 });
+  function door(i) { const a = home(), b = seat(i), e = P.gate; return { u: lerp(a.u, b.u, e), h: FLOOR + 1.15, v: lerp(a.v, b.v, e), size: 1.12 }; }
   const inside = () => ({ u: P.screen[0], h: FLOOR + 1.5, v: P.screen[1] - .4, size: 1.5 });
   const lift = part => Math.sin(Math.PI * part);
   function fly(mesh, from, to, e, high, sizeTo = to.size) {
@@ -175,9 +196,10 @@ export function createStream(THREE, tools) {
   }
   const span = () => ease((state.seconds - SHORT) / (LONG - SHORT));
   const longRows = () => state.rows.some(row => row.steps.length > SHORT);
-  function cell(i, spots = P.rail) {
+  const rail = () => (state.net.length ? P.rail : P.tape);
+  function cell(i, spots = rail()) {
     const at = which => { const per = P.per[which], gap = P.room / per, row = Math.min(Math.floor(i / per), spots.length - 1); return { u: (i - row * per - (per - 1) / 2) * gap, v: spots[row], gap: gap }; };
-    const k = spots === P.rail ? span() : longRows() ? 1 : 0;
+    const k = spots === rail() ? span() : longRows() ? 1 : 0;
     if (k <= 0) return at(0);
     if (k >= 1) return at(1);
     const a = at(0), b = at(1);
@@ -193,11 +215,44 @@ export function createStream(THREE, tools) {
     return { u: u + (where.length > 1 ? (Number(where.slice(1)) - 1) * P.gap : 0), v: v };
   }
 
-  function refresh() {
-    const duel = ease(state.duel), rest = 1 - duel;
+  function now() {
     const total = state.ops.length;
     const at = clamp(state.at, 0, total), k = Math.min(Math.floor(at + 1e-6), total), t = at - k < 1e-5 ? 0 : at - k;
-    const step = t > 0 ? state.ops[k] : null, last = k > 0 ? state.ops[k - 1] : null;
+    const step = t > 0 ? state.ops[k] : null, last = k > 0 ? state.ops[k - 1] : null, any = step || last;
+    const plays = Boolean(step) && Number.isInteger(step.play), seen = plays && t >= BEAT.seen, landed = Boolean(step && step.got) && t >= BEAT.land - .03;
+    const dry = one => one.play === 'wait' || one.playing === 'wait';
+    let stuck = false;
+    for (let i = k - 1; i >= 0; i--) { if (dry(state.ops[i])) { stuck = true; break; } if (state.ops[i].play !== null) break; }
+    const was = stuck;
+    if (step && dry(step) && t >= BEAT.stall) stuck = true;
+    if (seen) stuck = false;
+    const hand = { d: null, p: null }, pile = { E: 0, F: 0 }, before = any && any.cards ? (step ? step.cardsHad : last.cards) : tokens.map((_, i) => 'E' + i);
+    const go = before.map((from, i) => { const to = step && step.cards ? step.cards[i] : from; return from === to ? null : { card: i, from: from, to: to, gives: from.length === 1 }; }).filter(Boolean)[0] || null;
+    before.forEach((from, i) => {
+      const moves = go && go.card === i, spot = !moves || t < (go.gives ? BEAT.pass : BEAT.pick) + .07 ? from : t >= BEAT.hold - .04 ? go.to : null;
+      if (spot === null) return;
+      if (spot === 'D') hand.d = i; else if (spot === 'P') hand.p = i; else pile[spot[0]]++;
+    });
+    const waits = { d: false, p: false };
+    for (const who of ['d', 'p']) {
+      const had = Boolean(last && last.waits && last.waits[who]), has = Boolean(any && any.waits && any.waits[who]);
+      waits[who] = step ? (has ? had || t >= BEAT.stall : had && hand[who] === null) : has;
+    }
+    return {
+      k: k, t: t, step: step, last: last, was: was, stuck: stuck,
+      count: (last ? last.count : 0) - (plays && t >= BEAT.lift ? 1 : 0) + (landed && step.over === null ? 1 : 0),
+      shown: seen ? step.play : (last && last.shown) || null,
+      next: landed ? step.next : step ? step.got || step.next : last ? last.next : 1,
+      cut: Boolean(any && any.link === 'cut'),
+      blocked: Boolean(any) && (any.link === 'full' || Boolean(any.waits ? waits.d : any.blocked && any.link !== 'down')),
+      hand: hand, pile: pile, go: go, waits: waits,
+      woken: step && step.wake && t >= BEAT.hold - .04 ? step.wake : !step && last && last.wake ? last.wake : null
+    };
+  }
+
+  function refresh() {
+    const duel = ease(state.duel), rest = 1 - duel;
+    const total = state.ops.length, facts = now(), { k, t, step, last } = facts;
     const held = last ? last.tray : [];
 
     set(base, P.net[0], FLOOR, P.net[1], rest);
@@ -205,6 +260,9 @@ export function createStream(THREE, tools) {
     tray.geometry = shape(board.w, board.d, .3, .6);
     set(tray, P.tray[0], FLOOR, P.tray[1], rest);
     wells.forEach((mesh, i) => { const s = seat(i); set(mesh, s.u, FLOOR + .33, s.v, i < state.slots ? s.size * rest : 0); });
+    const write = last ? (last.to === null ? last.write : (last.write + 1) % state.slots) : 0;
+    goal.visible = rest > .5 && state.marks > .5 && !state.brief && state.cards < .5 && state.slots <= 3 && (step ? step.got || step.next : last ? last.next : total ? 1 : null) !== null && !held[write];
+    if (goal.visible) { const s = seat(write); goal.position.set(s.u, FLOOR + .49, -s.v); goal.scale.setScalar(s.size); }
     tv.visible = foot.visible = rest > .01;
     tv.position.set(P.screen[0], FLOOR + .1, -P.screen[1] + P.screen[3] / 2);
     tv.scale.setScalar(Math.max(.01, rest));
@@ -217,63 +275,75 @@ export function createStream(THREE, tools) {
       if (!n || (step && step.from === i)) continue;
       const s = seat(i);
       set(cards[n - 1], s.u, s.h, s.v, s.size * rest);
-      if (step && step.over === n) { const e = part(t, .9, 1); cards[n - 1].scale.y = Math.max(.02, (1 - e * .8)) * s.size * rest; if (e >= 1) cards[n - 1].visible = false; }
+      if (step && step.over === n && t >= .92) cards[n - 1].visible = false;
     }
     if (step && step.from !== null) {
-      const e = ease(part(t, .02, .36)), n = step.play;
+      const e = ease(part(t, BEAT.lift, BEAT.seen)), n = step.play;
       if (e < 1) fly(cards[n - 1], seat(step.from), inside(), e, 1.6, 1.1);
       cards[n - 1].scale.multiplyScalar(rest * (1 - ease(part(e, .72, 1)) * .96));
     }
+    const covered = step ? step.over || null : last ? last.over || null : null, slid = step ? ease(part(t, .92, 1)) : 1;
+    ghost.visible = Boolean(covered) && rest > .5 && state.ghost > .01 && (!step || t >= .92);
+    if (ghost.visible) {
+      const s = seat((step || last).to), size = s.size * state.ghost;
+      wear(ghost, ghostSkin(covered));
+      ghost.position.set(s.u - .3 * slid, s.h - CARD.h * .42, -(s.v + 1.2 * slid * s.size));
+      ghost.scale.set(size, .16 * size, size);
+    }
     const next = step ? (step.got || step.next) : last ? last.next : total || state.total ? 1 : null;
-    let loaded = 0;
     cover.visible = false;
     if (next && rest > .01) {
-      const from = home(), mesh = cards[next - 1];
-      let spot = from, e = 0;
-      if (step && step.got) { loaded = part(t, .2, .76); e = ease(part(t, .78, 1)); spot = seat(step.to); }
-      fly(mesh, from, spot, e, step && step.over ? 3 : 2);
+      const mesh = cards[next - 1], out = door(write), hands = !state.net.length && state.cards < .5, stuck = Boolean(last && last.blocked) && hands;
+      const share = step ? step.part || (step.got ? [0, 1] : [0, 0]) : last && last.part && last.link !== 'down' ? [last.part[1], last.part[1]] : [0, 0];
+      let from = home(), spot = from, e = 0, gate = 0, loaded = share[1] - share[0] === 1 ? part(t, BEAT.load, BEAT.ready) : share[1] < 1 ? lerp(share[0], share[1], t) : lerp(share[0], share[1], part(t, 0, BEAT.ready));
+      if (step && step.got) { e = ease(part(t, BEAT.ready + .02, BEAT.land)); spot = seat(step.to); }
+      if (hands) {
+        if (stuck || (step && step.link === 'full')) { gate = stuck ? 1 : ease(part(t, .42, .72)); loaded = stuck ? 1 : part(t, .05, .38); }
+        else if (state.knock > 0 && !(last && last.over)) { gate = state.knock; loaded = 1; }
+        if (step && step.got && gate > 0) { from = out; e = ease(part(t, .16, BEAT.land)); gate = 0; loaded = 1; }
+      } else if (step && step.link === 'full') gate = last && last.link === 'full' ? 1 : ease(part(t, .1, .42));
+      else if (last && last.link === 'full') gate = step ? 1 - ease(part(t, 0, .16)) : 1;
+      fly(mesh, from, gate > 0 ? out : spot, gate > 0 ? gate : e, gate > 0 ? .5 : step && step.over ? 2.2 : 2);
       if (step && step.over && e > .5) mesh.position.y = Math.max(mesh.position.y, FLOOR + .42 + CARD.h * seat(step.to).size * (1.5 - part(t, .9, 1)));
-      if (step && step.link === 'full') mesh.position.x += lift(part(t, .25, .45)) * .5 + lift(part(t, .5, .7)) * .5;
-      const born = last && last.got ? 1 : 0, grow = !step && born ? 1 : step && t < .16 && born ? ease(part(t, 0, .16)) : 1;
-      mesh.scale.multiplyScalar(rest * grow);
-      if (loaded < 1) { cover.visible = mesh.visible; cover.geometry = coverShapes[next > 9 ? 1 : 0]; cut.value = loaded; cover.position.set(mesh.position.x, mesh.position.y + CARD.h / 2 * mesh.scale.y + .012, mesh.position.z); cover.scale.copy(mesh.scale); }
+      if (step && step.link === 'full' && !stuck) mesh.position.x -= lift(part(t, .72, .88)) * .3;
+      mesh.scale.multiplyScalar(rest);
+      const hide = (n, mesh, loaded) => { cover.visible = mesh.visible; cover.geometry = coverShapes[n > 9 ? 1 : 0]; cut.value = loaded; cover.position.set(mesh.position.x, mesh.position.y + CARD.h / 2 * mesh.scale.y + .012, mesh.position.z); cover.scale.copy(mesh.scale); };
+      if (loaded < 1) hide(next, mesh, loaded);
+      else if (step && step.got && step.next && e > 0) { const { u, h, v, size } = home(), born = ease(part(t, .84, 1)); if (born > .01) { set(cards[step.next - 1], u, h, v, size * born * rest); hide(step.next, cards[step.next - 1], 0); } }
     }
-    const now = step || last, dead = Boolean(now && now.link === 'cut');
-    signal.forEach((mesh, i) => { mesh.visible = rest > .5 && dead === Boolean(i); mesh.position.set(P.net[0], FLOOR + .475, -P.net[1] - 2.15); });
+    signal.forEach((mesh, i) => { mesh.visible = rest > .5 && facts.cut === Boolean(i); mesh.position.set(P.net[0], FLOOR + .475, -P.net[1] - 2.15); });
 
-    const shown = step ? (Number.isInteger(step.play) && t > .3 ? step.play : last ? last.shown : null) : last ? last.shown : null;
-    const stuck = one => (one && (one.play === 'wait' || one.playing === 'wait') ? 1 : 0), was = stuck(last);
-    const waiting = !step ? was : step.play === 'wait' ? Math.max(was, part(t, .02, .14)) : Number.isInteger(step.play) ? was * (1 - part(t, .1, .3)) : was;
-    const done = shown || 0, going = step && Number.isInteger(step.play) ? part(t, .3, 1) : 1;
+    const waiting = facts.stuck ? (facts.was ? 1 : part(t, BEAT.stall, BEAT.stall + .12)) : 0;
+    const done = facts.shown || 0, going = step && Number.isInteger(step.play) ? part(t, BEAT.seen, 1) : 1;
     const map = film(done || 1);
     if (player.material.map !== map) player.material.map = map;
-    const store = step ? step.count - (step.got && t < .95 ? 1 : 0) : last ? last.count : 0;
-    player.set({ Pan: done ? (step && step.play !== done ? 1 : going) : 0, Veil: waiting ? .82 * waiting : done ? 0 : .5, Spin: waiting > .4 ? state.spin % 6.2832 : -1, Done: done ? (done - 1 + (step && step.play !== done ? 1 : going)) / state.total : 0, Load: done ? Math.min(1, (done + store) / state.total) : store / state.total, Icon: done ? 1 : 0, Total: state.total });
+    const store = facts.count;
+    player.set({ Pan: done ? (step && step.play !== done ? 1 : going) : 0, Veil: waiting ? .82 * waiting : done ? 0 : .5, Spin: facts.stuck ? state.spin % 6.2832 : -1, Done: done ? (done - 1 + (step && step.play !== done ? 1 : going)) / state.total : 0, Load: done ? Math.min(1, (done + store) / state.total) : store / state.total, Icon: done ? 1 : 0, Total: state.total });
 
     const from = last ? { read: (last.from === null ? last.read : (last.read + 1) % state.slots), write: last.to === null ? last.write : (last.write + 1) % state.slots } : { read: 0, write: 0 };
-    for (const [name, now, moves, e] of [['put', from.write, step && step.to !== null, ease(part(t, .8, 1))], ['take', from.read, step && step.from !== null, ease(part(t, .1, .42))]]) {
-      const one = seat(now), two = seat(moves ? (now + 1) % state.slots : now), edge = (name === 'put' ? CARD.d / 2 + .16 : -CARD.d / 2 - .3) * one.size;
+    for (const [name, spot, moves, e] of [['put', from.write, step && step.to !== null, ease(part(t, .8, 1))], ['take', from.read, step && step.from !== null, ease(part(t, BEAT.lift, BEAT.seen))]]) {
+      const one = seat(spot), two = seat(moves ? (spot + 1) % state.slots : spot), edge = (name === 'put' ? CARD.d / 2 + .16 : -CARD.d / 2 - .3) * one.size;
       Object.assign(marks[name], { u: lerp(one.u, two.u, e), h: FLOOR + (name === 'put' ? .5 : .3), v: lerp(one.v, two.v, e) + edge });
     }
 
-    const deal = ease(state.cards) * rest;
+    const dealt = ease(state.cards) * rest;
     for (const name in pads) {
-      const [u, v] = P.cards[name], pad = pads[name];
+      const [u, v] = P.cards[name], pad = pads[name], deal = dealt * ease(state.pads[name]);
       if (pad.marks.length > 1) { pad.w = P.gap * 3 + .3; pad.plate.geometry = shape(pad.w, pad.d, .1, .4); }
       set(pad.plate, u, FLOOR, v, deal);
       pad.marks.forEach((mesh, i) => { mesh.visible = deal > .02; mesh.position.set(u + (pad.marks.length > 1 ? (i - 1) * P.gap : 0) * deal, FLOOR + .175, -v); mesh.scale.setScalar(Math.max(.01, deal)); });
     }
     tokens.forEach((token, i) => {
-      token.visible = deal > .02;
+      token.visible = dealt > .02;
       if (!token.visible) return;
       const a = step && step.cardsHad ? step.cardsHad[i] : last && last.cards ? last.cards[i] : 'E' + i, b = step && step.cards ? step.cards[i] : a;
-      const one = place(a), two = place(b), e = a === b ? 0 : ease(part(t, .06, .92)), far = Math.hypot(one.u - two.u, one.v - two.v);
-      set(token, lerp(one.u, two.u, e), FLOOR + .19 + TOKEN.h / 2 + lift(e) * Math.min(3.4, 1.4 + far * .13), lerp(one.v, two.v, e), deal);
-      token.rotation.x = Math.PI * (faceOf(a) + (faceOf(a) === faceOf(b) ? 0 : ease(part(t, .3, .74))));
+      const one = place(a), two = place(b), turns = faceOf(a) !== faceOf(b), flip = turns ? part(t, .04, BEAT.turned) : 0;
+      const e = a === b ? 0 : ease(part(t, turns ? BEAT.pass : BEAT.pick, BEAT.hold)), far = Math.hypot(one.u - two.u, one.v - two.v);
+      set(token, lerp(one.u, two.u, e), FLOOR + .19 + TOKEN.h / 2 + Math.sin(Math.PI * ease(flip)) * TOKEN.d * .52 + lift(e) * Math.min(1.5, .7 + far * .05), lerp(one.v, two.v, e), dealt);
+      token.rotation.x = Math.PI * (faceOf(a) + ease(flip));
     });
-    const waits = (step || last || {}).waits;
     spinners.forEach((mesh, i) => {
-      const name = i ? 'P' : 'D', on = deal > .5 && waits && waits[i ? 'p' : 'd'] && (!step || t > .3 || Boolean(last && last.waits && last.waits[i ? 'p' : 'd']));
+      const name = i ? 'P' : 'D', on = dealt > .5 && facts.waits[i ? 'p' : 'd'];
       mesh.visible = Boolean(on);
       if (!on) return;
       mesh.position.set(P.cards[name][0], FLOOR + .2, -P.cards[name][1]);
@@ -281,34 +351,35 @@ export function createStream(THREE, tools) {
     });
 
     const ruler = ease(state.ruler) * rest, cells = Math.round(state.seconds) > SHORT ? LONG : SHORT;
-    const tape = state.net.length ? [] : state.ops.map((item, i) => (item.play === null ? -1 : i)).filter(i => i >= 0).slice(-cells);
-    const spots = duel > .5 ? P.duel.flat() : P.rail;
+    const tape = state.net.length ? [] : state.ops.map((item, i) => (item.play === null || item.play === 'end' ? -1 : i)).filter(i => i >= 0).slice(-cells);
+    const spots = duel > .5 ? P.duel.flat() : rail();
     slats.forEach((mesh, i) => {
       const wide = duel <= .5 && state.net.length > 0;
       mesh.geometry = shape(P.room + .6, wide ? 2.3 : 1.1, .12, .25);
       set(mesh, 0, FLOOR, (spots[i] || 0) - 1.36 - (wide ? 1.15 : .55), i < spots.length && (state.net.length || duel > .5 || i === 0 || tape.length > P.per[0] * i) ? (duel > .5 ? duel : ruler) : 0);
     });
     const seen = Math.max(state.seen, step ? k + 1 : k);
+    const told = ruler * ease(state.times);
     links.forEach((mesh, i) => {
-      const on = ruler > .02 && i < cells && state.net.length > 0;
+      const on = told > .02 && i < cells && state.net.length > 0;
       mesh.visible = on;
       if (!on) return;
       const c = cell(i), done = state.ops[i], bit = state.net[i % state.net.length];
-      const look = i < seen && done && (i < k || i < state.seen || t > .2) ? done.link : i < state.known ? (bit ? 'on' : 'off') : 'blank';
+      const look = i < seen && done && (i < k || i < state.seen || t > BEAT.stall) ? done.link : i < state.known ? (bit ? 'on' : 'off') : 'blank';
       const map = linkSkin(look);
       if (mesh.material.map !== map) mesh.material.map = map;
       const big = P === PLACES.tall ? 1.2 : 1;
       mesh.position.set(c.u, FLOOR + .2, -c.v + 3);
-      mesh.scale.set(Math.min(1.3, c.gap / 2.15 * big) * ruler, big * ruler, ruler);
+      mesh.scale.set(Math.min(1.3, c.gap / 2.15 * big) * told, big * told, told);
     });
     numbers.forEach((mesh, i) => {
       const row = Math.floor(i / LONG), second = i % LONG;
-      const many = duel > .5, on = many ? row < state.rows.length && second < (longRows() ? LONG : SHORT) : row === 0 && second < cells && ruler > .02 && state.net.length > 0;
+      const many = duel > .5, on = many ? row < state.rows.length && second < (longRows() ? LONG : SHORT) : row === 0 && second < cells && told > .02 && state.net.length > 0;
       mesh.visible = on;
       if (!on) return;
-      const c = cell(second, many ? P.duel[row] : P.rail);
+      const c = cell(second, many ? P.duel[row] : rail());
       mesh.position.set(c.u, FLOOR + .2, -c.v + 1.94);
-      mesh.scale.setScalar(many ? duel : ruler);
+      mesh.scale.setScalar(many ? duel : told);
     });
     bricks.forEach((mesh, index) => {
       mesh.visible = false;
@@ -349,8 +420,7 @@ export function createStream(THREE, tools) {
   }
 
   function tick(dt, jump) {
-    const step = state.ops[Math.max(0, Math.ceil(state.at - 1e-6) - 1)];
-    const wait = step && state.duel < .5 && (step.play === 'wait' || step.playing === 'wait' || (state.cards > .5 && step.waits && step.waits.d));
+    const facts = state.duel < .5 ? now() : null, wait = facts && (facts.stuck || (state.cards > .5 && (facts.waits.d || facts.waits.p)));
     if (!wait || jump || dt <= 0) return false;
     state.spin += dt * 4.6;
     return true;
@@ -358,9 +428,13 @@ export function createStream(THREE, tools) {
 
   function anchor(name) {
     if (name === 'net') return { u: P.net[0], h: FLOOR + 1, v: P.net[1] + 3.65 };
-    if (name === 'tray') return { u: P.tray[0], h: FLOOR + 1, v: P.tray[1] + grid().d / 2 + .3 };
+    if (name === 'tray') return { u: P.tray[0], h: FLOOR + .2, v: P.tray[1] - grid().d / 2 - (P === PLACES.tall && state.marks > .5 && state.slots <= 3 ? .75 : .2) };
+    if (name === 'under') return { u: P.tray[0] + 5.2, h: FLOOR + .2, v: P.tray[1] - grid().d / 2 - 1.7 };
+    if (name === 'old') { const s = seat(0); return { u: s.u, h: FLOOR + .8, v: s.v + CARD.d / 2 * s.size + 1.25 }; }
+    if (name === 'out') return { u: P.screen[0], h: FLOOR + .2, v: P.screen[1] - P.screen[3] / 2 - .25 };
     if (marks[name]) return marks[name];
-    if (/^pad[EFDP]$/.test(name)) { const [u, v] = P.cards[name[3]]; return { u: u, h: FLOOR + .3, v: v + TOKEN.d / 2 + .45 }; }
+    if (/^pad[EFDP]$/.test(name)) { const [u, v] = P.cards[name[3]]; return { u: u, h: FLOOR + .3, v: v + TOKEN.d / 2 + 1.1 }; }
+    if (/^flank[EFDP]$/.test(name)) { const [u, v] = P.cards[name[5]]; return { u: u + ('ED'.includes(name[5]) ? -1 : 1) * (pads[name[5]].w / 2 + .35), h: FLOOR + .2, v: v }; }
     if (/^low[EFDP]$/.test(name)) { const [u, v] = P.cards[name[3]]; return { u: u, h: FLOOR + .1, v: v - TOKEN.d / 2 - .45 }; }
     if (name === 'ruler') { const c = cell(0); return { u: c.u - c.gap / 2, h: FLOOR + .9, v: c.v + BRICK.d / 2 + .35 }; }
     if (name === 'screen') return { u: P.screen[0], h: FLOOR + 2.3, v: P.screen[1] + P.screen[3] / 2 - .1 };
@@ -369,7 +443,7 @@ export function createStream(THREE, tools) {
     if (name === 'tape') { const c = cell(0); return { u: c.u - c.gap / 2, h: FLOOR + .2, v: c.v + (P === PLACES.tall ? -.9 : .5) }; }
     if (name.startsWith('link')) { const c = cell(Number(name.slice(4))); return { u: c.u, h: FLOOR, v: c.v - 3.5 }; }
     if (name.startsWith('row')) { const c = cell(0, P.duel[Number(name[3])]); return { u: c.u - c.gap / 2, h: FLOOR + .9, v: c.v + BRICK.d / 2 }; }
-    if (name.startsWith('tail')) { const [row, i] = name.slice(4).split(',').map(Number), c = cell(i, P.duel[row]); return { u: c.u + c.gap * .62, h: FLOOR + .4, v: c.v }; }
+    if (name.startsWith('tail')) { const [row, i] = name.slice(4).split(',').map(Number), c = cell(i, P.duel[row]); return { u: c.u + c.gap * .95, h: FLOOR + .4, v: c.v }; }
     if (name.startsWith('end')) { const [row, i] = name.slice(3).split(',').map(Number), c = cell(i, P.duel[row]); return { u: c.u, h: FLOOR + .9, v: c.v + BRICK.d / 2 }; }
     return { u: 0, h: 0, v: 0 };
   }
@@ -385,15 +459,21 @@ export function createStream(THREE, tools) {
   }
   function outline(name) {
     const box = (u, v, w, d, h) => [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, z]) => tools.world(u + x * w / 2, h, v + z * d / 2));
+    if (name === 'net') return box(P.net[0], P.net[1], 5.8, 7.3, FLOOR + .4);
+    if (name === 'home') return box(P.net[0], P.net[1] - 1.35, CARD.w * 1.12 + .4, CARD.d * 1.12 + .4, FLOOR + .9);
+    if (name === 'tray') return box(P.tray[0], P.tray[1], grid().w, grid().d, FLOOR + .3);
+    if (name === 'screen') { tv.updateWorldMatrix(true, false); const w = P.screen[2] / 2, d = P.screen[3]; return [[-w, -d], [w, -d], [w, 0], [-w, 0]].map(([x, z]) => tv.localToWorld(new THREE.Vector3(x, .5, z))); }
+    if (name.startsWith('brick')) { const [row, i] = name.slice(5).split(',').map(Number), c = cell(i, P.duel[row]), k = brickSize(c.gap); return box(c.u, c.v, BRICK.w * k + .12, BRICK.d * k + .12, FLOOR + BRICK.h * k); }
     if (name.startsWith('pad')) { const pad = pads[name[3]], [u, v] = P.cards[name[3]]; return box(u, v, pad.w, pad.d, FLOOR + .3); }
     if (name.startsWith('slot')) { const s = seat(Number(name.slice(4))); return box(s.u, s.v, CARD.w * s.size + .5, CARD.d * s.size + .5, FLOOR + .45); }
     return [];
   }
   function prepare() {
+    ghostSkin(1);
     for (const look of ['save', 'wait', ...Array.from({ length: MOST }, (_, i) => i + 1)]) brickSkin(look);
     return [...cardSkins, ...faces.map(map => ({ map: map })), ...Object.values(made).map(item => (item.isTexture ? { map: item } : item)), ...Object.keys(LINKS).map(look => ({ map: linkSkin(look) }))];
   }
   function setLayout(name) { P = PLACES[name]; }
   const vital = [...cards, ...bricks, ...tokens];
-  return { player, group, state, refresh, tick, anchor, hit, prepare, setLayout, vital, outline, film, bodies };
+  return { player, group, state, now, BEAT, refresh, tick, anchor, hit, prepare, setLayout, vital, outline, film, bodies };
 }

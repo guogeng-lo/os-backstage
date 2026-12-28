@@ -27,8 +27,9 @@ const CHAPTERS = [
 const PARTS = 6;
 const app = { lost: false, loaded: 0, wish: null, mode: 'home', station: null, camera: 'home', clock: 8, still: 0, patience: 2.5, pointing: null, done: {}, places: {}, from: {}, back: null, travel: false, spent: 0, scene: null };
 let schedule = null;
-const narrow = () => innerWidth < 760 || innerWidth / innerHeight < .9;
+const narrow = () => innerWidth / innerHeight < (innerWidth < 760 ? 1.4 : .9);
 const short = () => !narrow() && innerHeight < 520;
+const slim = () => short() && innerWidth < 760;
 
 function showScreen(time, stuck) {
   if (!app.scene) return;
@@ -43,6 +44,7 @@ function setMode(mode, station) {
   app.mode = mode;
   app.station = station || null;
   document.body.dataset.mode = mode;
+  document.body.dataset.station = station || '';
   $('#hero').inert = mode !== 'home';
   $('#guide').inert = mode !== 'guide';
   $('#desk').inert = mode !== 'lab';
@@ -257,7 +259,7 @@ function sceneArea() {
 }
 
 function layout() {
-  document.body.classList.toggle('narrow', narrow());
+  document.body.classList.toggle('narrow', narrow() || (app.mode === 'lab' && innerWidth < 760));
   document.body.classList.toggle('short', short());
   document.body.classList.toggle('bar', narrow() || short() || innerWidth < 1240);
   document.body.classList.toggle('tiny', narrow() && innerHeight < 660);
@@ -326,7 +328,7 @@ function bind() {
     if (app.mode === 'guide' && guide.steps.length && event.key === 'ArrowRight' && !guide.busy) { const main = $('#acts .main'); if (main) main.click(); }
   });
   addEventListener('popstate', comeBack);
-  addEventListener('resize', () => { if (app.scene) app.scene.resize(); layout(); if (app.scene) app.scene.setRegion(sceneArea(), true); });
+  addEventListener('resize', () => { $('#guide').style.minHeight = ''; if (app.scene) app.scene.resize(); layout(); if (app.scene) app.scene.setRegion(sceneArea(), true); });
   new ResizeObserver(() => layout()).observe($('#guide'));
 }
 

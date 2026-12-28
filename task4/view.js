@@ -156,13 +156,13 @@ function mountBuffer(root) {
     for (let i = 0; i < many; i++) if (main.steps[i].play !== side.steps[i].play || main.steps[i].link !== side.steps[i].link) return i;
     return main.end === side.end ? -1 : many;
   }
-  const net = (step, item) => (step.link === 'down' ? '下載第' + step.got + '段' : step.link === 'load' ? '第' + step.next + '段還在下載' : step.link === 'cut' ? '網路斷了，沒有下載' : step.link === 'full' ? '網路是通的，可是' + item.slots + '個位子都滿了，沒有地方放' : state.total + '段都下載好了');
+  const net = (step, item) => (step.link === 'down' ? '下載第' + step.got + '段' : step.link === 'load' ? '第' + step.next + '段還沒下載完，' + (step.count === item.slots ? '位子都滿了也沒關係，' : '') + '先放在下載那邊' : step.link === 'cut' ? '網路斷了，' + (step.part[1] > 0 ? '第' + step.next + '段先停住' : '沒有下載') : step.link === 'full' ? '網路是通的，可是' + item.slots + '個位子都滿了，' + (step.part[1] > 0 ? '第' + step.next + '段先停住' : '沒有地方放') : state.total + '段都下載好了');
   const screen = step => (step.play === 'save' ? '還沒開始播，先存著' : step.play === 'wait' ? '在轉圈，等第' + (step.shown + 1) + '段' : '播第' + step.play + '段');
   const parts = (result, item) => '開始播之前等' + Math.min(item.start, result.end) + '秒，途中等' + result.waited + '秒，加起來等' + (Math.min(item.start, result.end) + result.waited) + '秒。';
   function ending(result, item) {
     if (result.reason === 'offline') return ['網路一直都是斷的，影片永遠播不完', '一段都沒有下載到，所以只算到第' + result.end + '秒。'];
     if (result.reason === 'long') return ['過了' + result.end + '秒還沒播完', '太久了，只算到第' + result.end + '秒，播到第' + result.steps[result.end - 1].shown + '段。途中轉圈' + result.stalls + '次，等了' + result.waited + '秒。'];
-    return ['途中轉圈' + result.stalls + '次，第' + result.end + '秒播完', parts(result, item) + (result.lost ? '有' + result.lost + '秒網路是通的，可是沒有空位，浪費掉了。' : '')];
+    return ['途中轉圈' + result.stalls + '次，第' + result.end + '秒播完', parts(result, item) + (result.lost ? '有' + result.lost + '秒網路是通的，可是沒有空位，下載只能等。' : '')];
   }
   function speak() {
     const example = BUFFER_EXAMPLES[state.example], over = state.at >= last();

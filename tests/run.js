@@ -451,6 +451,22 @@ check(5, '牌子：反過來，片段牌拿完，播放停下來等，下載交�
 check(5, '牌子：全部播完之後，播放沒有事可以做，不是在等', '2段：下載2輪、播放3輪', ['rest', false, true], (step => [step.kind, step.waits.p, step.ended])(cards('DDPPP', 3, 2).slice(-1)[0]));
 const walks = Array.from({ length: 16384 }, (_, n) => Array.from({ length: 14 }, (_, i) => (n >> i & 1 ? 'd' : 'p')).join('')).map(moves => cards(moves, 2, 3)).flat();
 check(5, '牌子：桌上的牌加手上的牌，永遠等於格數；片段照順序，沒有蓋掉也沒有少', '2格3段，14個動作的16384種順序全部跑過，每一步都檢查，出錯的步數', 0, walks.filter(step => place(step).reduce((a, b) => a + b) !== 2 || step.count > 2 || (step.got !== null && step.had[step.to] !== null) || (step.play !== null && step.play !== step.shown) || (step.from !== null && step.had.some(item => item !== null && item < step.play)) || (step.waits.d && step.empties > 0) || (step.waits.p && step.fulls > 0) || (step.ended && (step.waits.p || step.waits.d))).length);
+const honest = step => step.tray.filter(item => item === null).length === step.empties + (step.at.d === 1 ? 1 : 0) + (step.at.p === 2 ? 1 : 0) && step.count === step.fulls + (step.at.d === 2 ? 1 : 0) + (step.at.p === 1 ? 1 : 0);
+const walks3 = Array.from({ length: 4096 }, (_, n) => Array.from({ length: 12 }, (_, i) => (n >> i & 1 ? 'd' : 'p')).join('')).map(moves => cards(moves, 3, 5)).flat();
+check(5, '牌子：看得到的空格＝空位牌堆＋拿了牌還沒放的＋取走了還沒還牌的，段數也對得起來', '2格3段14個動作16384種、3格5段12個動作4096種，每一步都檢查，出錯的步數', [0, 0], [walks, walks3].map(list => list.filter(step => !honest(step)).length));
+check(5, '牌子：空格數跟空位牌堆的張數真的會不一樣，不能寫成一定一樣', '下載拿了牌還沒放：空格、空位牌堆', [3, 2], (step => [step.tray.filter(item => item === null).length, step.empties])(cards('d')[0]));
+const can = (moves, who) => { const before = cards(moves), after = cards(moves + who); return after.length === before.length ? '在等' : ({ take: '拿牌', work: '放或取', give: '交牌', wait: '停下來等', rest: '沒事了' })[after[before.length].kind]; };
+const scene = moves => { const list = cards(moves), step = list[list.length - 1] || { tray: [null, null, null], empties: 3, fulls: 0, hands: { d: null, p: null } }; return [step.tray.filter(item => item === null).length, step.empties, step.fulls, step.hands.d === null ? 0 : 1, step.hands.p === null ? 0 : 1, can(moves, 'd'), can(moves, 'p')]; };
+for (const [name, moves, want] of [
+  ['1 三格全空，沒有人拿牌', '', [3, 3, 0, 0, 0, '拿牌', '停下來等']],
+  ['2 下載拿了空位牌，還沒放進去', 'd', [3, 2, 0, 1, 0, '放或取', '停下來等']],
+  ['3 已經放進去，片段牌還沒交', 'dd', [2, 2, 0, 1, 0, '交牌', '停下來等']],
+  ['4 片段牌交出去了', 'ddd', [2, 2, 1, 0, 0, '拿牌', '拿牌']],
+  ['5 播放拿了片段牌，還沒取走', 'dddp', [2, 2, 0, 0, 1, '拿牌', '放或取']],
+  ['6 取走片段，空位牌還沒還', 'dddpp', [3, 2, 0, 0, 1, '拿牌', '交牌']],
+  ['7 空位牌一還，等著的下載馬上拿到', 'DDDDppp', [1, 0, 2, 1, 0, '放或取', '拿牌']],
+  ['8 10段全部播完', 'DP'.repeat(10), [3, 3, 0, 0, 0, '沒事了', '沒事了']]
+]) check(5, '牌子的8種狀態：' + name, '空格、空位牌堆、片段牌堆、下載手上、播放手上、下載下一個能做的事、播放下一個能做的事', want, scene(moves));
 
 const random = fixtures.films.map(([net, total, slots, start]) => film(net, total, slots, start));
 check(5, '不管怎麼設定，段落都照順序、不重複、不會少', random.length + '題隨機，出錯的題數', 0, random.filter((show, i) => { const seen = show.steps.map(step => step.play).filter(Number.isInteger); return seen.some((n, at) => n !== at + 1) || (show.finished && seen.length !== fixtures.films[i][1]); }).length);
@@ -471,6 +487,16 @@ check(5, '很慢的網路：先等11秒，至少要5格途中才不會轉圈', '
 check(5, '很慢的網路：4格以下，不管先等幾秒途中都會轉圈', '1到4格，先等1到20秒全部試過', 0, [1, 2, 3, 4].reduce((sum, slots) => sum + Array.from({ length: 20 }, (_, i) => slow(slots, i + 1)).filter(show => show.stalls === 0).length, 0));
 check(5, '很慢跟斷線分得開：從頭到尾沒有一秒是斷線，也看得出下載到一半', '3格、先等2秒', [0, ['load', 'down'], [0, .5], [.5, 1]], (show => [show.steps.filter(step => step.link === 'cut').length, show.steps.slice(0, 2).map(step => step.link), show.steps[0].part, show.steps[1].part])(slow(3, 2)));
 check(5, '下載到一半斷線，進度停在那裡，通了再接著下載', '時間表1001，3段、3格、先存1秒、每段2秒', ['load', 'cut', 'cut', 'down'], buffer.simulateBuffer({ net: [1, 0, 0, 1], total: 3, slots: 3, start: 1, each: 2 }).steps.slice(0, 4).map(step => step.link));
+const slice = (setup, from, to) => buffer.simulateBuffer(Object.assign({ net: [1], total: 5, slots: 3, start: 20, each: 2 }, setup)).steps.slice(from - 1, to).map(step => [step.link, step.part[0], step.part[1], step.count, step.play]);
+check(5, '下載一半：位子滿了，下一段還是可以先下載一半，不佔位子', '3格、每段2秒，第7、8、9秒（網路、從幾成、到幾成、存幾段、播放）', [['load', 0, .5, 3, 'save'], ['full', .5, .5, 3, 'save'], ['full', .5, .5, 3, 'save']], slice({}, 7, 9));
+check(5, '下載一半：播放剛好空出位子，同一秒就能下載完放進去', '先存7秒，第7、8秒', [['load', 0, .5, 3, 'save'], ['down', .5, 1, 3, 1]], slice({ start: 7 }, 7, 8));
+check(5, '下載一半：剛好斷線，已經下載的一半留著，也不會跑進暫存區', '第2到4秒斷線，第1到4秒', [['load', 0, .5, 0, 'save'], ['cut', .5, .5, 0, 'save'], ['cut', .5, .5, 0, 'save'], ['cut', .5, .5, 0, 'save']], slice({ net: [1, 0, 0, 0, 1] }, 1, 4));
+check(5, '下載一半：網路恢復，從剩下的一半接著下載，不用重來', '第2到4秒斷線，第5、6秒', [['down', .5, 1, 1, 'save'], ['load', 0, .5, 1, 'save']], slice({ net: [1, 0, 0, 0, 1] }, 5, 6));
+check(5, '下載一半：最後一段遇到位子滿了，等播放拿走一段才放得進去', '4段、3格、先存9秒，第8到11秒', [['full', .5, .5, 3, 'save'], ['full', .5, .5, 3, 'save'], ['down', .5, 1, 3, 1], ['rest', 0, 0, 2, 2]], slice({ total: 4, start: 9 }, 8, 11));
+check(5, '下載一半：全部下載好了還沒播，網路是沒事做，不是滿了在等', '3段、3格、先存8秒，第6到8秒', [['down', .5, 1, 3, 'save'], ['rest', 0, 0, 3, 'save'], ['rest', 0, 0, 3, 'save']], slice({ total: 3, start: 8 }, 6, 8));
+check(5, '下載一半：播完最後一段就停，沒有剩下的，也沒有多算一秒', '3段、3格、先存6秒（播完了、第幾秒、剩幾段、轉圈幾次）', [true, 9, 0, 0], (show => [show.finished, show.end, show.steps[show.end - 1].count, show.stalls])(buffer.simulateBuffer({ net: [1], total: 3, slots: 3, start: 6, each: 2 })));
+check(5, '下載一半：太久還播不完，算到上限就停，寫得出原因', '12段、每段5秒，跟同一題通1秒斷9秒', [[false, 'long', 40], [false, 'long', 40]], [[1], [1, 0, 0, 0, 0, 0, 0, 0, 0, 0]].map(net => (show => [show.finished, show.reason, show.end])(buffer.simulateBuffer({ net: net, total: 12, slots: 3, start: 1, each: 5 }))));
+check(5, '下載一半：還沒好的部分從來不會算進暫存區', fixtures.slow.length + '題隨機，每一秒：存的段數＝下載好的－播過的，出錯的題數', 0, fixtures.slow.filter(([net, total, slots, start, each]) => { let got = 0; return buffer.simulateBuffer({ net: bits(net), total: total, slots: slots, start: start, each: each }).steps.some(step => { if (step.link === 'down') got++; return step.count !== got - step.shown || (step.part[1] === 1) !== (step.link === 'down'); }); }).length);
 check(5, '每段1秒，和原本沒有這個設定的時候一模一樣', '2000題隨機，不一樣的題數', 0, fixtures.films.filter(([net, total, slots, start], i) => JSON.stringify(buffer.simulateBuffer({ net: bits(net), total: total, slots: slots, start: start, each: 1 })) !== JSON.stringify(random[i])).length);
 check(5, '不合理的下載秒數會擋下來', '0秒、6秒、1.5秒', 3, refused([() => slow(3, 1, 0), () => slow(3, 1, 6), () => slow(3, 1, 1.5)]));
 mismatch = 0;

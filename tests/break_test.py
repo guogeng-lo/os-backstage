@@ -27,20 +27,32 @@ CASES = [
     ('「下一個放」畫在錯的格子', ('換你來等', ['下載一段']), "const judge = TRUE_; window.TRUE_ = () => { const goal = table.stage.stream.group.children.find(node => node.isMesh && node.geometry.parameters && Math.abs(node.geometry.parameters.width - 4.3) < 1e-6 && Math.abs(node.geometry.parameters.height - 2.75) < 1e-6); if (goal && goal.visible) { const wide = table.stage.stream.anchor('slot1').u - table.stage.stream.anchor('slot0').u; goal.position.x += goal.position.x > 0 ? -wide : wide; } judge(); };", 'BAD', '「下一個放」在第'),
     ('名牌收起來又跑出來', ('換你來等', ['播放一段']), "let n = 0; const judge = TRUE_; window.TRUE_ = () => { const node = guide.labels[0].node; if (node.classList.contains('on')) n++; if (n > 8 && n < 20) node.classList.add('aside'); judge(); };", 'HOPS', '下載'),
     ('動畫途中，下面那一句還來不及讀完就換掉', ('換你來等', ['播放一段', '播放一段', '下載一段']), "let n = 0; const real = watch; const judge = TRUE_; window.TRUE_ = () => { n++; if (guide.busy && n % 10 === 0) real(n % 20 ? '哪裡會轉圈圈？' : '下載跟得上嗎？'); judge(); };", 'HINTS', '哪裡會轉圈圈'),
+    ('空位牌的張數照看得到的空格寫', ('牌子', ['先拿一張空位牌']), FACTS % "f.pile = Object.assign({}, f.pile, { E: desk.state.slots - f.count })", 'BAD', '空位牌3張'),
+    ('動畫播完說明卡才變高，桌子跳一下', ('牌子', ['先拿一張空位牌', '放進去', '翻面']), "const real = watch; window.watch = text => { document.querySelector('#guide').style.minHeight = '0'; real(text); };", 'JUMP', '說明卡'),
+    ('按了名詞，畫面沒有跟著更新', ('生產者消費者', ['對照', '中間', '數量']), "const real = app.scene.wake; app.scene.wake = () => { if (window.FORCE) real(); };", 'STALE', '名牌'),
     ('多了一句沒有登記過的話', ('換你來等', ['播放一段']), "const real = tell; window.tell = (say, note) => real(say, '這一句沒有登記過。');", 'LOST', '這一句沒有登記過'),
 ]
 CLICK = """const [name, presses] = value; if (app.station !== 'stream') openStation('stream'); toStep(guide.steps.findIndex(step => step.name === name)); PLAYED();
-  for (const text of presses) { const button = [...document.querySelectorAll('#acts button')].find(node => node.textContent.includes(text) && !node.disabled); if (!button) return '按不到「' + text + '」'; button.click(); PLAYED(); }
+  for (const text of presses) { const button = [...document.querySelectorAll('#acts button')].find(node => node.textContent.includes(text) && !node.disabled); if (!button) return '按不到「' + text + '」'; button.click(); if (window.EACH) EACH(text); else PLAYED(); }
   return ''"""
 CAUGHT = """if (value === 'BAD') return [...BAD].filter(([key, row]) => row.most > 3 || key.includes('｜桌上｜')).map(([key, row]) => key.split('｜').slice(0, 3).join('｜') + '　' + (row.most / 30).toFixed(1) + '秒');
   if (value === 'HOPS') return [...HOPS].map(item => item.join('　')); if (value === 'HINTS') return [...HINTS].map(([text, run]) => [text, run]);
+  if (value === 'JUMP' || value === 'STALE') return OUT;
   return [...LOST];"""
+WATCHES = {
+    'JUMP': "window.OUT = []; const tall = () => document.querySelector('#guide').offsetHeight; window.EACH = text => { T1(); T1(); const from = tall(); PLAYED(); if (Math.abs(tall() - from) > 1) OUT.push('按「' + text + '」，說明卡從' + from + '變成' + tall()); };",
+    'STALE': "window.OUT = []; const look = () => [...document.querySelectorAll('.plate.on:not(.aside)')].map(node => node.textContent).join('、'); window.EACH = text => { for (let i = 0; i < 40; i++) T1(); const old = look(); window.FORCE = true; app.scene.wake(); window.FORCE = false; T1(); T1(); if (look() !== old) OUT.push('按「' + text + '」，名牌是「' + old + '」，重畫以後才變成「' + look() + '」'); };"
+}
+WHO = {'BAD': 'test_truth 名牌和下面的字都沒有跟畫面相反', 'HOPS': 'test_truth 名牌不會在同一步裡收起來又跑出來', 'HINTS': 'test_truth 下面的每一句都停得夠久', 'LOST': 'test_truth 每一句話不是有規則可以對，就是列在清單裡',
+       'JUMP': 'test_steady 說明卡換過高度以後，到播完都不變', 'STALE': 'test_redraw、test_terms 按了以後畫面會自己更新'}
 
 
 def found(browser, way, breaks, kind):
     page = ui.Page(browser, 1280, 720)
     page.run(ui.CLOCK + ui.TRUTH)
     page.run("openStation('stream'); PLAYED();")
+    if kind in WATCHES:
+        page.run(WATCHES[kind])
     if breaks:
         page.run(breaks)
     stop = page.run(CLICK, list(way))
@@ -94,16 +106,17 @@ if __name__ == '__main__':
         for name, way, breaks, kind, word in CASES:
             before = found(browser, way, '', kind)
             after = found(browser, way, breaks, kind)
+            again = found(browser, way, '', kind)
             caught = [text for text in after if word in text]
-            fine = not before and bool(caught)
+            fine = not before and bool(caught) and not again
             good &= fine
-            rows.append({'弄壞什麼': name, '沒弄壞的時候': before, '弄壞以後抓到': after, '對不對': fine})
-            print(('抓到了　' if fine else '沒抓到　') + name + '　' + (caught[0] if caught else str(after[:2])) + ('' if not before else '　沒弄壞就有問題：' + str(before[:2])), flush=True)
+            rows.append({'弄壞什麼': name, '怎麼弄壞': breaks, '走法': '，'.join([way[0], *way[1]]), '應該抓到的測試': WHO[kind], '沒弄壞的時候': before, '弄壞以後抓到': after, '換回來以後': again, '對不對': fine})
+            print(('抓到了　' if fine else '沒抓到　') + name + '　' + (caught[0] if caught else str(after[:2])) + '　換回來' + ('是好的' if not again else '還是有問題：' + str(again[:2])) + ('' if not before else '　沒弄壞就有問題：' + str(before[:2])), flush=True)
         browser.close()
     print('\n下面幾行是故意弄出來的假結果，用來看報告會不會漏')
     for name, fine in report_itself():
         good &= fine
-        rows.append({'弄壞什麼': name, '對不對': fine})
+        rows.append({'弄壞什麼': name, '應該抓到的測試': '測試報告自己', '對不對': fine})
         print(('抓到了　' if fine else '沒抓到　') + name)
     print('\n%d種，抓到%d種' % (len(rows), sum(row['對不對'] for row in rows)))
     if REPORT:

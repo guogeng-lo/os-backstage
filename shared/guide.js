@@ -164,7 +164,7 @@ function tell(say, note) {
   $('#talk').classList.add('fresh');
 }
 function offer(...buttons) {
-  const list = buttons.filter(Boolean).map(item => el('button', { class: item.quiet ? 'quiet' : item.choice ? 'choice' + (item.tab ? ' tab' : '') + (item.on ? ' on' : '') : 'main', 'aria-pressed': item.on === undefined ? null : String(Boolean(item.on)), disabled: Boolean(item.off), onclick: item.act, 'aria-expanded': item.open === undefined ? null : String(item.open) }, item.icon ? icon(item.icon) : null, item.text, item.open === undefined ? null : icon('down')));
+  const list = buttons.filter(Boolean).map(item => item.node || el('button', { class: item.quiet ? 'quiet' : item.choice ? 'choice' + (item.tab ? ' tab' : '') + (item.on ? ' on' : '') : 'main', 'aria-pressed': item.on === undefined ? null : String(Boolean(item.on)), disabled: Boolean(item.off), onclick: item.act, 'aria-expanded': item.open === undefined ? null : String(item.open) }, item.icon ? icon(item.icon) : null, item.text, item.open === undefined ? null : icon('down')));
   $('#acts').replaceChildren(...list);
   app.scene.wake();
   if (buttons.some(item => item && item.next)) guide.ended = true;
@@ -215,6 +215,7 @@ function toStep(index, jump) {
   guide.index = index;
   guide.step = guide.steps[index];
   $('#talk').style.minHeight = $('#guide').style.minHeight = '';
+  guide.room = 0;
   Object.assign(guide, { tweens: [], run: null, reel: null, busy: false, paused: false, ended: false, replay: null, jump: Boolean(jump), status: null, sortable: false, flag: null, unset: false, dims: [], labels: [], stress: null, watch: 0, mark: null, trace: null, bare: false });
   Object.assign(table.state, { lift: null, held: null, leap: null });
   $('#orders').hidden = $('#causes').hidden = true;

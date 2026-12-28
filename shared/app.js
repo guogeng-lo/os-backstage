@@ -250,7 +250,7 @@ function waitForUser(dt) {
 function sceneArea() {
   const w = innerWidth, h = innerHeight, small = narrow();
   const top = $('header').offsetHeight;
-  if (app.mode === 'guide') { const low = $('#guide').offsetHeight + (small ? 0 : short() ? 8 : 26); return { x: small ? 0 : w * .02, y: top, w: small ? w : w * .96, h: h - low - top, em: small ? 12.5 : parseFloat(getComputedStyle(document.body).fontSize) }; }
+  if (app.mode === 'guide') { const low = Math.max($('#guide').offsetHeight, guide.room || 0) + (small ? 0 : short() ? 8 : 26); return { x: small ? 0 : w * .02, y: top, w: small ? w : w * .96, h: h - low - top, em: small ? 12.5 : parseFloat(getComputedStyle(document.body).fontSize) }; }
   const low = $('#foot').offsetHeight;
   if (small) { const from = $('#hero-text').offsetTop + $('#hero-text').offsetHeight; const drop = h < 700 ? 0 : h * .03; return { x: 0, y: from + drop, w: w, h: Math.max(140, h - from - low - 6 + drop) }; }
   if (short()) return { x: w * .4, y: top * .6, w: w * .59, h: h - low - top * .6 };
@@ -328,7 +328,7 @@ function bind() {
     if (app.mode === 'guide' && guide.steps.length && event.key === 'ArrowRight' && !guide.busy) { const main = $('#acts .main'); if (main) main.click(); }
   });
   addEventListener('popstate', comeBack);
-  addEventListener('resize', () => { $('#guide').style.minHeight = ''; if (app.scene) app.scene.resize(); layout(); if (app.scene) app.scene.setRegion(sceneArea(), true); });
+  addEventListener('resize', () => { $('#guide').style.minHeight = ''; guide.room = 0; if (app.scene) app.scene.resize(); layout(); if (app.scene) app.scene.setRegion(sceneArea(), true); });
   new ResizeObserver(() => layout()).observe($('#guide'));
 }
 

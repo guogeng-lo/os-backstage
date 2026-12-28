@@ -15,7 +15,7 @@ const SHORT = 16, LONG = 22;
 const BEAT = { stall: .1, lift: .12, seen: .42, load: .18, ready: .76, land: .97, pick: .06, turned: .38, pass: .44, hold: .92 };
 const PLACES = {
   wide: { net: [-14, 6.1], tray: [-2.55, 6.1], screen: [11.5, 6.1, 10.4, 7.2], rail: [-2.6], tape: [-2.6], duel: [[6.4], [-1.8]], per: [SHORT, LONG], room: 34.4, wells: 1, gate: .19, many: [.82, .5], cards: { E: [-8.2, -3.7], F: [3.1, -3.7], D: [-14, -.3], P: [11.5, -.3] }, gap: 3.35 },
-  tall: { net: [-6.3, 14.2], tray: [0, 3.9], screen: [4.1, 14.2, 11.2, 7.2], rail: [-3.75, -9.15], tape: [-5.7], duel: [[11.6, 6.6], [-1.2, -6.2]], per: [SHORT / 2, LONG / 2], room: 19.8, wells: 1.06, gate: .27, many: [.84, .6], cards: { E: [-5.05, -8.1], F: [5.05, -8.1], D: [-6.6, -3.4], P: [6.6, -3.4] }, gap: 3.12 }
+  tall: { net: [-6.3, 14.2], tray: [0, 3.9], screen: [4.1, 14.2, 11.2, 7.2], rail: [-3.75, -9.15], tape: [-6.05], duel: [[11.6, 6.6], [-1.2, -6.2]], per: [SHORT / 2, LONG / 2], room: 19.8, wells: 1.06, gate: .27, many: [.84, .6], cards: { E: [-5.05, -8.1], F: [5.05, -8.1], D: [-6.6, -3.4], P: [6.6, -3.4] }, gap: 3.12 }
 };
 
 export function createStream(THREE, tools) {

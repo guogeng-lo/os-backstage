@@ -1,4 +1,6 @@
 # OS：幕後 | Copyright (c) 2026 guogeng-lo | 保留所有權利，見LICENSE.txt
+import argparse
+import collections
 import itertools
 import json
 import os
@@ -6,20 +8,86 @@ import pathlib
 import random
 import re
 import sys
+import traceback
 from playwright.sync_api import sync_playwright
 
 HERE = pathlib.Path(__file__).resolve().parent
-PAGE = pathlib.Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else HERE.parent / 'index.html'
+WORDS = argparse.ArgumentParser(add_help=False)
+WORDS.add_argument('page', nargs='?')
+WORDS.add_argument('--only')
+WORDS.add_argument('--report')
+WORDS.add_argument('--plan', action='store_true')
+OPTIONS = vars(WORDS.parse_args())
+PAGE = pathlib.Path(OPTIONS['page']).resolve() if OPTIONS['page'] else HERE.parent / 'index.html'
 URL = PAGE.as_uri()
+PLAN = HERE / 'ui-plan.json'
 CHROME = os.environ.get('CHROME', '/usr/bin/google-chrome')
 FLAT = ['--no-sandbox', '--disable-gpu', '--disable-3d-apis']
 SOFT = ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
-passed, failed = [], []
+KINDS = {'PASS': '通過', 'FAIL': '沒過', 'ERROR': '測試停掉', 'NOTRUN': '沒走到', 'SKIP': '這次不跑', 'NA': '不適用', 'LIMIT': '已知限制', 'NEW': '計畫裡沒登記'}
+RESULTS = []
+NOW = {'test': ''}
+
+
+def record(kind, name, detail='', test=None):
+    RESULTS.append({'test': test or NOW['test'], 'kind': kind, 'name': name, 'detail': detail})
+    text = str(detail)
+    print(kind + ' ' + name + ('' if kind == 'PASS' or not text else '  ' + text[:400] + ('…（共%d字，完整的在--report）' % len(text) if len(text) > 400 else '')), flush=True)
 
 
 def check(name, good, detail=''):
-    (passed if good else failed).append(name)
-    print(('PASS ' if good else 'FAIL ') + name + ('' if good else '  ' + str(detail)[:400]), flush=True)
+    record('PASS' if good else 'FAIL', name, '' if good else detail)
+
+
+def absent(names, why):
+    for name in names:
+        record('NA', name, why)
+
+
+def limit(name, detail):
+    record('LIMIT', name, detail)
+
+
+plain = lambda name: re.sub(r'\d+', '#', name)
+
+
+def run_all(browser, tests):
+    for test in tests:
+        NOW['test'] = test.__name__
+        if OPTIONS['only'] and test.__name__ not in OPTIONS['only'].split(','):
+            continue
+        try:
+            test(browser)
+        except Exception as error:
+            record('ERROR', test.__name__ + '中途停掉', ''.join(traceback.format_exception_only(type(error), error)).strip() + '｜' + '｜'.join(line.strip() for line in traceback.format_exc().split('\n') if 'ui_test.py' in line))
+            for context in list(browser.contexts):
+                context.close()
+
+
+def finish(tests):
+    names = [test.__name__ for test in tests]
+    chosen = OPTIONS['only'].split(',') if OPTIONS['only'] else names
+    done = {name: collections.Counter(plain(row['name']) for row in RESULTS if row['test'] == name and row['kind'] != 'ERROR') for name in names}
+    if OPTIONS['plan']:
+        old = json.loads(PLAN.read_text(encoding='utf-8')) if PLAN.exists() else {}
+        plan = {name: sorted(done[name].elements()) if name in chosen else old.get(name, []) for name in names}
+        PLAN.write_text(json.dumps(plan, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    plan = json.loads(PLAN.read_text(encoding='utf-8')) if PLAN.exists() else {}
+    for name in names:
+        want = collections.Counter(plan.get(name, []))
+        for item in (want - done[name]).elements():
+            if name in chosen:
+                record('NOTRUN', item, '計畫裡有，這次沒有走到', name)
+            else:
+                record('SKIP', item, '這次沒有選' + name, name)
+        for item in (done[name] - want).elements():
+            record('NEW', item, '新加的測試，要用--plan登記', name)
+    count = collections.Counter(row['kind'] for row in RESULTS)
+    planned = sum(len(items) for items in plan.values())
+    print('\n預計%d項，實際跑了%d項：' % (planned, sum(count[kind] for kind in ('PASS', 'FAIL', 'LIMIT'))) + '、'.join('%s%d' % (KINDS[kind], count[kind]) for kind in KINDS))
+    if OPTIONS['report']:
+        pathlib.Path(OPTIONS['report']).write_text(json.dumps({'planned': planned, 'counts': {kind: count[kind] for kind in KINDS}, 'results': RESULTS}, ensure_ascii=False, indent=1, default=str), encoding='utf-8')
+    return 1 if any(count[kind] for kind in ('FAIL', 'ERROR', 'NOTRUN', 'NEW')) else 0
 
 
 class Page:
@@ -71,7 +139,7 @@ def test_p0(browser):
                 wrong.append((time, say, expected))
         if '在做全部做完' in say or '在做沒有工作' in say:
             wrong.append((time, say))
-    check('P0-1 每一秒都分得清楚：在做誰、正在換人、空著、做完了', not wrong, wrong[:2])
+    check('P0-1 每一秒都分得清楚：在做誰、正在換人、空著、做完了', not wrong, wrong)
 
     page.run(SETUP, {'list': [[0, 24], [0, 3], [0, 3]], 'algo': 'MANUAL', 'switchCost': 2})
     page.run("document.querySelector('.play').click()")
@@ -102,7 +170,7 @@ def test_p0(browser):
               }
               return bad""", [width, height, count])
         page.close()
-    check('P0-4 自己排：3到8個工作，6種畫面大小，牌子都不重疊、名字都看得到', not hidden, hidden[:4])
+    check('P0-4 自己排：3到8個工作，6種畫面大小，牌子都不重疊、名字都看得到', not hidden, hidden)
 
 
 def test_lab(browser):
@@ -142,8 +210,8 @@ def test_lab(browser):
           for (const step of result.steps) { if (!step.events.length) continue; Object.assign(schedule.state, {time: step.time}); schedule.layout(); const text = document.querySelector('.say').innerText;
             if (/undefined|NaN|null/.test(text) || (text.includes('沒有人在排隊') && step.queue.length)) bad.push([step.time, text]); }
           return bad""")
-    check('150組隨機題目，畫面上的完成、周轉、等待、回應都和演算法一樣', not wrong, wrong[:1])
-    check('150組隨機題目，每一步的說明都沒有空字，也不會說錯有沒有人排隊', not words, words[:2])
+    check('150組隨機題目，畫面上的完成、周轉、等待、回應都和演算法一樣', not wrong, wrong)
+    check('150組隨機題目，每一步的說明都沒有空字，也不會說錯有沒有人排隊', not words, words)
 
     page.run(SETUP, {'list': [[0, 8], [1, 4], [2, 9], [3, 5]], 'algo': 'MANUAL'})
     page.run("document.querySelector('.play').click()")
@@ -207,7 +275,7 @@ def test_lab(browser):
             if state['wide'] > width or state['inside'] > 1 or not state['play']:
                 cut.append((width, height, count, state))
         page.close()
-    check('7種畫面大小都不會左右捲動，播放按鈕一直看得到', not cut, cut[:4])
+    check('7種畫面大小都不會左右捲動，播放按鈕一直看得到', not cut, cut)
 
     moved, loose = [], []
     PLACE = """const box = name => { const node = [...document.querySelectorAll('.lab-page:not([hidden]) ' + name)].find(item => item.getClientRects().length); if (!node) return null; const at = node.getBoundingClientRect(); return [Math.round(at.top), Math.round(at.bottom)]; };
@@ -226,14 +294,14 @@ def test_lab(browser):
                 page.run('schedule.layout()')
                 seen.append(page.run(PLACE))
             if any(max(abs(one[name][0] - seen[0][name][0]) for one in seen) > 1 for name in ('charts', 'sum', 'bar')) or not setup.get('other') and any(one['bad'] for one in seen):
-                moved.append((width, len(setup['list']), setup['algo'], [(i - 1, one) for i, one in enumerate(seen) if one['bad'] or abs(one['charts'][0] - seen[0]['charts'][0]) > 1][:2]))
+                moved.append((width, len(setup['list']), setup['algo'], [(i - 1, one) for i, one in enumerate(seen) if one['bad'] or abs(one['charts'][0] - seen[0]['charts'][0]) > 1]))
             if not setup.get('other') and seen[0]['charts'][0] - seen[0]['last'] > 60:
                 loose.append((width, len(setup['list']), seen[0]))
             if (width, height) == (375, 667) and len(setup['list']) <= 4 and (seen[-1]['sum'][0] + 34 if setup.get('other') else seen[-1]['sum'][1]) > seen[-1]['bar'][0] + 1:
                 loose.append((width, len(setup['list']), '結果被播放列擋住', seen[-1]))
         page.close()
-    check('手機的CPU自由實驗：從頭播到尾，圖表和按鈕都不會上下跳，牌子不會重疊', not moved, moved[:2])
-    check('手機的CPU自由實驗：工作和甘特圖中間沒有大片空白，3到4個工作一個畫面看得完', not loose, loose[:3])
+    check('手機的CPU自由實驗：從頭播到尾，圖表和按鈕都不會上下跳，牌子不會重疊', not moved, moved)
+    check('手機的CPU自由實驗：工作和甘特圖中間沒有大片空白，3到4個工作一個畫面看得完', not loose, loose)
 
     page = Page(browser, 1100, 700, '?lab=cpu', reduced_motion='reduce')
     page.run("document.querySelector('.play').click()")
@@ -325,8 +393,8 @@ def test_sync_lab(browser):
                 words.append((mode, order[:at], say))
         if (mode == 'mutex' and frames[-1][0] != threads * loops) or ('少算了' in seen[-1][3]) != (frames[-1][0] != threads * loops):
             wrong.append((mode, order, frames[-1], seen[-1][3]))
-    check('140組隨機設定和順序：計數器、暫存器、鎖在誰手上，每一步都和另一套獨立寫的一樣，Mutex一定全部算到', not wrong, wrong[:2])
-    check('140組的說明都沒有空字，只有真的蓋掉別人才說Lost Update', not words, words[:2])
+    check('140組隨機設定和順序：計數器、暫存器、鎖在誰手上，每一步都和另一套獨立寫的一樣，Mutex一定全部算到', not wrong, wrong)
+    check('140組的說明都沒有空字，只有真的蓋掉別人才說Lost Update', not words, words)
 
     page.run("labs.sync.load({ mode: 'none', threads: 2, loops: 1 })")
     for name, want in (('輪流', '1'), ('一個做完', '2')):
@@ -380,8 +448,8 @@ def test_lock_lab(browser):
                 wrong.append((item['rule'], item['plans'], want, cells, waiting, queue, hands, tips))
             if 'undefined' in say or 'null' in say or 'NaN' in say:
                 words.append((item['rule'], say))
-    check('150組隨機設定和順序：每把鎖在誰手上、誰在等、圖上的箭頭，每一步都和另一套獨立寫的一樣', not wrong, wrong[:2])
-    check('150組的說明都沒有空字', not words, words[:2])
+    check('150組隨機設定和順序：每把鎖在誰手上、誰在等、圖上的箭頭，每一步都和另一套獨立寫的一樣', not wrong, wrong)
+    check('150組的說明都沒有空字', not words, words)
     page.run("labs.lock.load({ rule: 'bank', people: 4, flips: [0, 1, 0, 0] }); for (const id of [1, 2, 3]) labs.lock.press(id);")
     before = page.run('const { rule, people, flips, order } = labs.lock.state; return [rule, people, flips.join(), order.join()].join("/")')
     page.page.reload()
@@ -468,8 +536,8 @@ def test_page_lab(browser):
                         bad = bad or ('要到第%d個才會再用到' % (later[0] + 1) if later else '後面不會再用到') not in text
                 if bad:
                     words.append((number, algo, now + 1, text))
-    check('120題隨機序列×4種規則：畫面上的表格每一格都和另一套獨立寫的Python一樣', not wrong, wrong[:3])
-    check('30題一步一步看，說明裡的「第幾個進來、上次用到、下次用到」都對', not words, words[:2])
+    check('120題隨機序列×4種規則：畫面上的表格每一格都和另一套獨立寫的Python一樣', not wrong, wrong)
+    check('30題一步一步看，說明裡的「第幾個進來、上次用到、下次用到」都對', not words, words)
 
     page.page.select_option('#lab-page select[aria-label=換一題]', '1')
     page.run('labs.page.go(5)')
@@ -539,12 +607,13 @@ def test_page_lab(browser):
             if not all(state):
                 cut.append((width, height, name, state))
         page.close()
-    check('第2、3站自由實驗，7種畫面大小都不會左右捲動，播放按鈕看得到，要按的沒有被擋住', not cut, cut[:4])
+    check('第2、3站自由實驗，7種畫面大小都不會左右捲動，播放按鈕看得到，要按的沒有被擋住', not cut, cut)
 
 
 def test_pages(browser):
-    root = PAGE.parent
+    root, name = PAGE.parent, '四個主題的獨立頁面都打得開、按了會動、看得到作者、素材與授權點得開，也都能回首頁'
     if not (root / 'task1' / 'index.html').exists():
+        absent([name], '打包成一個檔案的時候沒有這幾頁，在專案資料夾裡測')
         return
     broken = []
     for number, title in ((1, 'CPU排程'), (2, '程序同步'), (3, '頁面置換'), (4, '影片緩衝')):
@@ -571,12 +640,13 @@ def test_pages(browser):
         if title not in page.title() and home != ['home', 4] or errors or not words:
             broken.append((number, home, errors, words))
         context.close()
-    check('四個主題的獨立頁面都打得開、按了會動、看得到作者、素材與授權點得開，也都能回首頁', not broken, broken)
+    check(name, not broken, broken)
 
 
 def test_readme(browser):
     root = PAGE.parent
     if not (root / 'README.md').exists():
+        absent(['網站、package.json和CHANGELOG寫的版本一樣', 'README測試紀錄的14個連結打開都是那一題，結果和表格一樣'], '這個版本裡沒有README和CHANGELOG，在原始碼裡測')
         return
     rows = re.findall(r'^\| \[(.+?)\]\(https://[^)]+?/(task\d/(?:deadlock\.html)?)(\?[^)]+)\) \| (.+?) \| (.+?) \|', (root / 'README.md').read_text(encoding='utf-8'), re.M)
     wrong = []
@@ -663,9 +733,9 @@ def test_answer(browser):
         page.run(MAIN)
         if page.run('return table.state.order.join()') != ','.join(order):
             lost.append((order, '回去看平均再回來，順序變了'))
-    check('P0-5 6種順序往下看到最後再一路退回來，使用者的順序、平均、標籤都沒有被換掉', not lost, lost[:3])
-    check('P0-5 還不是最好的時候，可以選再試一次或看看更好的排法', not tried, tried[:3])
-    check('P0-5 更好的排法另外放一把尺，標「短的先做」，不會標成使用者排的', not unnamed, unnamed[:3])
+    check('P0-5 6種順序往下看到最後再一路退回來，使用者的順序、平均、標籤都沒有被換掉', not lost, lost)
+    check('P0-5 還不是最好的時候，可以選再試一次或看看更好的排法', not tried, tried)
+    check('P0-5 更好的排法另外放一把尺，標「短的先做」，不會標成使用者排的', not unnamed, unnamed)
     check('P0-5 沒有程式錯誤', page.errors == [], page.errors)
     page.close()
 
@@ -887,7 +957,7 @@ def test_home(browser):
           if (innerWidth / innerHeight > .9 && innerWidth >= 760) for (const p of reach('Screen')) if (p.x < edge) { bad.push([size, '螢幕蓋到標題']); break; }
           return bad""")
         page.close()
-    check('14種畫面大小：標題、按鈕、螢幕、鍵盤、滑鼠都完整露出來，看不到桌子下面', not cut, cut[:5])
+    check('14種畫面大小：標題、按鈕、螢幕、鍵盤、滑鼠都完整露出來，看不到桌子下面', not cut, cut)
 
 
 def test_guide(browser):
@@ -970,7 +1040,7 @@ def test_guide(browser):
         told = ('影片放到最後' in words and max(waits['P2'], waits['P3']) < 24) if place == 2 else (names[order[0]] + '移到影片前面，它不用等' in words and waits[order[0]] == 0 and names[order[2]] + '還在影片後面' in words and waits[order[2]] == 27) if place == 1 else ('影片24秒' in words or '影片還在最前面' in words) and min(waits['P2'], waits['P3']) >= 24
         if want + '秒' not in words or len(tags) != 2 or '平均等' + want + '秒' not in tags[1] or '平均等17秒' not in tags[0] or not told or ('做到了' in words) != (want == '10'):
             wrong.append((order, want, words, tags))
-    check('6種順序都算對，也說得出使用者改了什麼、為什麼變成這樣', not wrong, wrong[:2])
+    check('6種順序都算對，也說得出使用者改了什麼、為什麼變成這樣', not wrong, wrong)
     page.run("GO('換你排'); reorder(['P2', 'P3', 'P1']); document.querySelector('#acts .main').click(); SETTLE();")
     page.run(MAIN)
     choices = page.run("return [...document.querySelectorAll('#acts button')].map(node => node.textContent).join()")
@@ -1040,7 +1110,7 @@ def tap(page, station, count):
             state = page.run("""SETTLE(); return { step: guide.step.name, busy: guide.busy, main: document.querySelectorAll('#acts .main').length, all: document.querySelectorAll('#acts button:not([disabled])').length }""")
             if state['busy'] or state['main'] > 1 or not state['all']:
                 stuck.append((turn, state))
-    check(PLACE[station] + '隨便亂點' + str(count) + '下，每次停下來都有事可以按，橘色按鈕最多一個', not stuck, stuck[:3])
+    check(PLACE[station] + '隨便亂點' + str(count) + '下，每次停下來都有事可以按，橘色按鈕最多一個', not stuck, stuck)
 
 
 PLATES = "return [...document.querySelectorAll('.plate.on')].map(node => node.textContent)"
@@ -1095,8 +1165,8 @@ def test_sync(browser):
         main = page.run("return document.querySelector('#acts .main').textContent")
         if ('這次是2' in words) != (want == 2) or ('還是只有1' in words) != (want == 1) or main != ('再排一次' if want == 1 else '那每次都會這麼剛好嗎？'):
             wrong.append(('排出2', letters, want, words, main))
-    check('兩個挑戰各試20種順序：結果都和演算法一樣，說得出為什麼', len(orders) == 20 and not wrong, wrong[:2])
-    check('18種會少算的順序，原因都是第二個人讀得太早，選別步會有提示', not causes, causes[:2])
+    check('兩個挑戰各試20種順序：結果都和演算法一樣，說得出為什麼', len(orders) == 20 and not wrong, wrong)
+    check('18種會少算的順序，原因都是第二個人讀得太早，選別步會有提示', not causes, causes)
 
     page.run("GO('加1有三步'); toStep(AT('讓它少算一次')); SETTLE(); for (const who of 'ABABA') { guide.step.touch(who); SETTLE(); }")
     shots = page.run("""const c = table.stage.counter, out = []; guide.step.touch('B'); for (const at of [5.5, 5.75, 6]) { guide.reel = null; c.state.at = at; table.stage.refresh(); const pick = tile => ({ on: tile.visible, x: +tile.position.x.toFixed(2), y: +tile.position.y.toFixed(2), z: +tile.position.z.toFixed(2) }); out.push([pick(c.tiles.shared), pick(c.tiles.move), pick(c.tiles.gone)]); } return out""")
@@ -1123,7 +1193,7 @@ def test_sync(browser):
       for (let at = 1; at <= 6; at++) { if (at === show.cause) continue; guide.step.move(at); SETTLE(); STEP(2); guide.step.judge(); const text = document.querySelector('#say').textContent + document.querySelector('#note').textContent, now = show.frames[at];
         const hand = [...text.matchAll(/([AB])手上(?:已經)?[是的](\\d)/g)].every(([, who, value]) => String(now[who]) === value), middle = [...text.matchAll(/中間還是(\\d)/g)].every(([, value]) => String(now.shared) === value);
         const way = at < show.cause ? !/往前/.test(text) && /往後|接下來/.test(text) : /往前/.test(text) && !/往後|接下來/.test(text); if (!hand || !middle || !way) seen.push([order.order.join(''), at, text]); } } return seen""")
-    check('18種會少算的順序，每一步答錯的提示都跟畫面上的數字一致，往前往後也指對邊', not wrong, wrong[:3])
+    check('18種會少算的順序，每一步答錯的提示都跟畫面上的數字一致，往前往後也指對邊', not wrong, wrong)
     page.run("toStep(AT('倒帶找原因')); SETTLE(); PRESS('就是第6步'); STEP(.1);")
     check('答錯後倒帶，提示會換成那一步真正發生的事，也不會說出答案', '注定' in stale[0] and not any(text.startswith('錯在') for text in stale), stale)
     page.run("PRESS('直接看答案'); SETTLE();")
@@ -1149,7 +1219,7 @@ def test_sync(browser):
         if page.run('return NUMBER().shared') != int(grid[number][0]) or '結果是' + grid[number][0] not in said(page) or not page.run("return document.querySelector('#orders').hidden"):
             bad.append((number, said(page)))
         page.run("PRESS('回到20種'); STEP(.1);")
-    check('20種每一種都可以點，回到桌上重播，結果和表上一樣', not bad, bad[:2])
+    check('20種每一種都可以點，回到桌上重播，結果和表上一樣', not bad, bad)
 
     page.run(MAIN)
     for text, mode, why in (('只管讀取', 'load', '還沒寫回去'), ('只管寫回', 'store', '早就抄到舊的0')):
@@ -1209,7 +1279,7 @@ def test_lock(browser):
         good = ('兩個人都動不了了' in words and sorted(now['keys'][:2]) == ['A', 'B'] and now['pull'] == [1, 1] and now['photo'] == {'A': 0, 'B': 1}) if stuck else ('沒有卡住' in words and winner + '先把兩把都拿齊了' in words and now['keys'][:2] == [None, None] and now['pull'] == [0, 0] and now['photo'] == {'A': 1, 'B': 0})
         if not good:
             wrong.append((order, stuck, now, words))
-    check('8種走法每一種都試過：4種會卡住、兩個箭頭互相指，4種搬得完、說得出為什麼', len(orders) == 8 and sum(row[1] for row in orders) == 4 and not wrong, wrong[:2])
+    check('8種走法每一種都試過：4種會卡住、兩個箭頭互相指，4種搬得完、說得出為什麼', len(orders) == 8 and sum(row[1] for row in orders) == 4 and not wrong, wrong)
 
     page.run("GO('兩把鑰匙'); toStep(AT('讓他們卡住')); SETTLE(); guide.step.touch('B'); STEP(1.5); guide.step.touch('A'); STEP(1.5); guide.step.touch('B'); STEP(.3);")
     waits = (page.run(PLATES), page.run("return [...document.querySelectorAll('#acts button')].map(node => node.textContent + node.disabled)"))
@@ -1233,7 +1303,7 @@ def test_lock(browser):
             now, seen = page.run(HANDS), page.run('return SEEN')
             if why not in said(page) or now['keys'] != [None] * 4 or now['photo'] != {'A': 1, 'B': 0} or now['pull'] != [0, 0] or any('undefined' in item or 'null' in item for item in seen) or ('放回去' in ''.join(seen)) != (text == '拿不到就先放回去') or now['spare'] != (text == '多打一把鑰匙'):
                 wrong.append((order, text, now, seen))
-    check('四種卡住的順序，換上四個辦法都搬得完，代價也各自說清楚', not wrong, wrong[:2])
+    check('四種卡住的順序，換上四個辦法都搬得完，代價也各自說清楚', not wrong, wrong)
     page.run("toStep(AT('再卡一次看看')); SETTLE(); document.querySelector('#prev').click(); SETTLE();")
     check('往下走再退回來，試過的辦法還記得', page.run("return [...document.querySelectorAll('#acts .choice:disabled')].length") == 4)
     check('四個都試過之後，橘色按鈕才是唯一能按的', page.run("return [...document.querySelectorAll('#acts button:not([disabled])')].map(node => node.textContent)") == ['一直互相讓呢？', '換我試試看'])
@@ -1247,7 +1317,7 @@ def test_lock(browser):
         page.run("toStep(AT('再卡一次看看')); SETTLE(); for (const id of value) { guide.step.touch('AB'[id - 1]); STEP(.9); } SETTLE(); STEP(1);", order)
         if stuck or '怎麼點都不會卡住' not in said(page) or page.run(HANDS)['photo'] != {'A': 1, 'B': 0}:
             wrong.append((order, said(page)))
-    check('大家都先拿左邊：6種走法都試過，沒有一種會卡住，數字也說對', len(orders) == 6 and not wrong and '本來有8種走法，4種會卡住。現在有6種，一種都不會' in said(page), (wrong[:2], said(page)))
+    check('大家都先拿左邊：6種走法都試過，沒有一種會卡住，數字也說對', len(orders) == 6 and not wrong and '本來有8種走法，4種會卡住。現在有6種，一種都不會' in said(page), (wrong, said(page)))
     check('介紹名詞之前，沒有出現死結、四個條件的英文、預防、避免、偵測', page.run('return window.WORDS') == '', page.run('return window.WORDS'))
     page.run(MAIN)
     four = page.run("return [...document.querySelectorAll('#causes button')].map(node => node.querySelector('small').textContent)")
@@ -1262,7 +1332,7 @@ def test_lock(browser):
         now = page.run(HANDS)
         if not hidden or why not in words or now['pull'] != [1, 1] or now['spare'] or page.run("return document.querySelector('#causes').hidden"):
             wrong.append((index, hidden, words, now))
-    check('四個條件都可以點，會演怎麼拿掉它，再回到卡住的樣子', not wrong, wrong[:2])
+    check('四個條件都可以點，會演怎麼拿掉它，再回到卡住的樣子', not wrong, wrong)
     page.run(MAIN)
     check('最後分清楚預防、避免、偵測和復原、不管它，可以自己試，也可以接第3站', all(word in said(page) for word in ('預防', '避免', '偵測和復原', '退回起點', '乾脆不管')) and '第3站' in page.run("return document.querySelector('#acts .main').textContent"), said(page))
     page.run("PRESS('自己試這幾種'); STEP(.2);")
@@ -1316,9 +1386,9 @@ def test_watch(browser):
         if turn > 105:
             wrong.append((station, '走不到最後', here))
     long = page.run('return LONG')
-    check('動畫在跑的時候，下面最多只有一句20個字以內的提示，沒有別的說明', not long, long[:6])
-    check('重播完，畫面、說明、按鈕和使用者的答案都和重播前一樣（' + str(count) + '段）', count > 25 and not wrong, (count, wrong[:4]))
-    check('按下重播的那一刻，上一輪的說明和按鈕就清掉；重播中可以暫停，停住真的不動，再按才繼續', not froze, froze[:4])
+    check('動畫在跑的時候，下面最多只有一句20個字以內的提示，沒有別的說明', not long, long)
+    check('重播完，畫面、說明、按鈕和使用者的答案都和重播前一樣（' + str(count) + '段）', count > 25 and not wrong, (count, wrong))
+    check('按下重播的那一刻，上一輪的說明和按鈕就清掉；重播中可以暫停，停住真的不動，再按才繼續', not froze, froze)
     check('看動畫和重播：沒有程式錯誤', page.errors == [], page.errors)
     page.close()
 
@@ -1347,7 +1417,7 @@ def test_stale(browser):
         page.run("if (guide.replay) { document.querySelector('#again').click(); SETTLE(); }")
         if ready != [True, False] or said(page) != old:
             wrong.append((step, '退回來', ready, old, said(page)))
-    check('再選一次、換一種試的時候沒有留著舊的重播；退回來看的步驟也能重播，說明一樣', not wrong, wrong[:4])
+    check('再選一次、換一種試的時候沒有留著舊的重播；退回來看的步驟也能重播，說明一樣', not wrong, wrong)
     check('重播換來換去：沒有程式錯誤', page.errors == [], page.errors)
     page.close()
 
@@ -1383,8 +1453,8 @@ def test_cues(browser):
         brief += [] if (width, height) in tight else [(width, height, *row) for row in page.run('return Object.values(CUED).filter(row => row[2] < 3)')]
         times += page.run('return TIMES')
         page.close()
-    check('8種畫面大小，動畫途中停在任何一刻（量了' + str(times) + '次），名牌都沒有蓋住數字、圖片、鑰匙或別的名牌，也沒有跑出去', times > 10000 and not out, (len(out), out[:10]))
-    check('途中的短字都看得到，沒有整段都被讓開（320×568和橫放的手機太擠，放不下的名牌會收起來）', not brief, brief[:8])
+    check('8種畫面大小，動畫途中停在任何一刻（量了' + str(times) + '次），名牌都沒有蓋住數字、圖片、鑰匙或別的名牌，也沒有跑出去', times > 10000 and not out, (len(out), out))
+    check('途中的短字都看得到，沒有整段都被讓開（320×568和橫放的手機太擠，放不下的名牌會收起來）', not brief, brief)
 
 
 def test_reason(browser):
@@ -1544,7 +1614,7 @@ def test_return(browser):
             page.run(spot + '; SETTLE();')
             if page.run("return document.querySelector('header').scrollWidth > innerWidth || [...document.querySelectorAll('header button')].some(node => node.offsetParent && node.getBoundingClientRect().right > innerWidth)"):
                 wrong.append((spot, '上面那一排超出畫面'))
-        check('%d×%d按錯地方都回得來：箭頭、章節、1+、自由實驗、瀏覽器上一頁，自己排的順序也還在' % (width, height), not wrong, wrong[:5])
+        check('%d×%d按錯地方都回得來：箭頭、章節、1+、自由實驗、瀏覽器上一頁，自己排的順序也還在' % (width, height), not wrong, wrong)
         check('%d×%d按來按去沒有程式錯誤' % (width, height), page.errors == [], page.errors)
         page.close()
 
@@ -1570,7 +1640,7 @@ def test_halfway(browser):
                 if page.run(SEE) != before:
                     wrong.append((station, way[:12], before, page.run(SEE)))
                 page.run(enter, index)
-    check('還沒回答就離開再回來，%d個問題都停在原本的地方，不會先看到答案' % asked, asked > 15 and not wrong, (asked, wrong[:3]))
+    check('還沒回答就離開再回來，%d個問題都停在原本的地方，不會先看到答案' % asked, asked > 15 and not wrong, (asked, wrong))
     check('問題回答到一半離開再回來：沒有程式錯誤', page.errors == [], page.errors)
     page.close()
 
@@ -1591,7 +1661,7 @@ def test_phone(browser):
               for (const tag of document.querySelectorAll('.row-tag.on')) { const box = tag.getBoundingClientRect(); if (box.left < 0 || box.right > innerWidth) out.push([size, value, tag.textContent, '跑出去']); }
               return out""", name)
         page.close()
-    check('直式手機第1站：名牌沒有蓋住CPU，號碼沒有蓋住名字，比較的牌子沒有被切掉', not bad, bad[:6])
+    check('直式手機第1站：名牌沒有蓋住CPU，號碼沒有蓋住名字，比較的牌子沒有被切掉', not bad, bad)
 
 
 def test_again(browser):
@@ -1677,7 +1747,7 @@ def test_page(browser):
         page.run("toStep(AT('兩種規則'), true); SETTLE(); toStep(AT('搬走誰'), true); SETTLE();")
         if said(page) != words or page.run('return GOT().faults') != faults:
             wrong.append(('返回後變了', gone, said(page)))
-    check('三種搬法的結果都對，往下看再回來還是他自己選的', not wrong, wrong[:2])
+    check('三種搬法的結果都對，往下看再回來還是他自己選的', not wrong, wrong)
     rows = "return SHELF().rows.map(row => row.steps[Math.floor(row.at) - 1].faults)"
     wrong = []
     for name, counts, good in (('兩種規則', [5, 4], '最久沒用的'), ('只改最後一個', [4, 5], '最早進來的')):
@@ -1691,7 +1761,7 @@ def test_page(browser):
             right = words.startswith('猜對了') if guess == good else words.startswith('跟你猜的不一樣') if guess != '直接看答案' else '猜' not in words.split('｜')[0]
             if page.run(rows) != counts or not right:
                 wrong.append((name, guess, page.run(rows), words))
-    check('同一題換規則是5和4，只改最後一個變成4和5，照他猜的回答', not wrong, wrong[:2])
+    check('同一題換規則是5和4，只改最後一個變成4和5，照他猜的回答', not wrong, wrong)
     page.run("toStep(AT('先看到後面')); SETTLE();")
     wrong = []
     rng = random.Random(5)
@@ -1703,7 +1773,7 @@ def test_page(browser):
         faults, words = page.run('return GOT().faults'), said(page)
         if str(faults) + '次' not in words or ('不可能更少' in words) != (faults == 7) or faults < 7:
             wrong.append((want, faults, words))
-    check('看得到後面的那題，隨便搬14種，次數都和演算法一樣，拿到7次才說做到了', not wrong, wrong[:2])
+    check('看得到後面的那題，隨便搬14種，次數都和演算法一樣，拿到7次才說做到了', not wrong, wrong)
     page.run("toStep(AT('先看到後面')); SETTLE(); PRESS('開始'); SETTLE(); for (let i = 0; i < 12 && guide.step.open; i++) { guide.step.touch('slot0'); SETTLE(); } PRESS('看最少的搬法'); SETTLE();")
     check('可以看最少的搬法，剛好7次，也說了真的電腦看不到後面', page.run('return GOT().faults') == 7 and 'OPT' in said(page) and '看不到後面' in said(page), said(page))
     page.run("PRESS('再試一次'); SETTLE(); PRESS('開始'); SETTLE(); for (let i = 0; i < 12 && guide.step.open; i++) { guide.step.touch('slot' + i % 3); SETTLE(); }")
@@ -1819,7 +1889,7 @@ def test_stream(browser):
         good = '一次都沒有轉圈' in words[start] and '第14秒' in words[start] if want[0] == 0 else '反而又轉圈' in words[start] and '第%d秒網路是通的' % want[3] in words[start] and '第%d秒才播完' % want[2] in words[start] if want[3] else '途中轉圈%d次，等了%d秒' % (want[0], want[1]) in words[start]
         if not good or look[0] != want[4] or look[1] != want[2] or look[2] != [('存3秒、4秒、5秒差在哪裡？' if start == 4 else '再試一次')]:
             wrong.append((start, words[start], want[:4], look))
-    check('先存1到8秒，每一次等待和每一種結果，說的數字和原因都和演算法一樣', not wrong, wrong[:3])
+    check('先存1到8秒，每一次等待和每一種結果，說的數字和原因都和演算法一樣', not wrong, wrong)
     lost = page.run("toStep(AT('什麼時候播')); SETTLE(); guide.step.begin(); for (let i = 0; i < 5; i++) { HIT(i ? '再等1秒' : '先等1秒'); SETTLE(); } HIT('現在開始播'); SETTLE(); return TANK().spots")
     check('第5步存太久的結果，沒地方放的那一秒會圈起來', lost == [4, 14], lost)
     check('存了4秒只有3段，畫面同時說出秒數、段數和斷線', all(word in words['等'] for word in ('過了4秒', '存了3段', '1秒斷線')), words['等'])
@@ -1846,7 +1916,7 @@ def test_stream(browser):
     reel = page.run("""toStep(AT('按下去就播'), true); SETTLE(); const player = table.stage.stream.player, out = []; const at = value => { TANK().at = value; table.stage.stream.refresh(); const u = player.look; return [u.Done, u.Pan, u.Spin >= 0, player.material.map === table.stage.stream.film(TANK().ops[Math.floor(value)].shown || 1)]; };
       TANK().ops.forEach((step, i) => { const now = [.35, .6, .95].map(part => at(i + part)); if (step.play === 'wait') { if (now.some(item => item[0] !== now[0][0] || item[1] !== now[0][1] || !item[2] || !item[3]) || Math.abs(now[0][0] - step.shown / 10) > 1e-6) out.push([i + 1, '轉圈的時候影片還在走', now]); }
         else if (Number.isInteger(step.play)) { if (now.some(item => item[0] < (step.play - 1) / 10 - 1e-6 || item[0] > step.play / 10 + 1e-6 || item[2] || !item[3]) || !(now[0][0] < now[1][0] && now[1][0] < now[2][0])) out.push([i + 1, '進度和這一段對不起來', now]); } }); SETTLE(); return out""")
-    check('播放器的進度和正在播的那一段一樣，轉圈的時候畫面和進度都停住', reel == [], reel[:2])
+    check('播放器的進度和正在播的那一段一樣，轉圈的時候畫面和進度都停住', reel == [], reel)
     page.run("window.FILMS = []; const stream = table.stage.stream; for (let n = 1; n <= 10; n++) { const x = stream.film(n).image.getContext('2d'), size = stream.film(n).image; FILMS.push([.12, .5, .88].map(u => [.15, .5, .85].map(v => [...x.getImageData(Math.floor(size.width * u), Math.floor(size.height * v), 1, 1).data.slice(0, 3)])).flat(2)); }")
     near = page.run("return FILMS.map((a, i) => Math.min(...FILMS.map((b, j) => (i === j ? 1e9 : a.reduce((sum, value, k) => sum + Math.abs(value - b[k]), 0) / a.length))))")
     check('影片10段的畫面都不一樣', min(near) > 12, [round(value) for value in near])
@@ -1871,7 +1941,7 @@ def test_cards(browser):
         seen.append(now[3])
         if ring != 1 or now[0] != number + 1 or now[1] != number + 1 or now[2] != 3:
             wrong.append((number, ring, now))
-    check('六個動作都可以直接點桌上圈起來的東西，點別的沒有反應，牌在動的時候下面的字不換', not wrong, wrong[:3])
+    check('六個動作都可以直接點桌上圈起來的東西，點別的沒有反應，牌在動的時候下面的字不換', not wrong, wrong)
     check('拿牌、放進去、翻面交出去、拿牌、拿出來、還回去：牌在誰手上都看得到，三張牌一直都在', seen == ['D', 'D', '', 'P', 'P', ''] and '又變回3張空位牌' in said(page), (seen, said(page)))
     page.run("toStep(AT('牌子')); SETTLE();")
     for _ in range(6):
@@ -1900,6 +1970,62 @@ def test_cards(browser):
     page.close()
 
 
+TRUTH = """window.T1 = () => { FAKE += 1000 / 30; loop(FAKE); };
+window.GEO = () => { const s = table.stage.stream, st = s.state, V = app.scene.debug.THREE.Vector3, at = node => node.getWorldPosition(new V()), flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  const mid = name => { const list = s.outline(name); return list.reduce((sum, p) => sum.add(p), new V()).divideScalar(list.length); };
+  const kids = s.group.children, size = (node, w, h) => node.isMesh && node.geometry.parameters && Math.abs(node.geometry.parameters.width - w) < 1e-6 && Math.abs(node.geometry.parameters.height - h) < 1e-6;
+  const cards = s.vital.slice(0, 12), seats = Array.from({ length: st.slots }, (_, i) => mid('slot' + i)), rest = new Set(), cells = seats.map(seat => { let best = null; cards.forEach((card, i) => { if (!card.visible || card.scale.x < .2 || flat(at(card), seat) > .03 || Math.abs(at(card).y - seat.y) > .06) return; if (!best || at(card).y > at(cards[best - 1]).y) best = i + 1; }); if (best) rest.add(best); return best; });
+  const base = kids.find(node => node.isMesh && node.visible && node.position.x < 0 && size(node, 4.3, 1.9)), tokens = s.vital.filter(node => node.isGroup && node.visible && node.scale.x > .9);
+  const near = (token, name) => flat(at(token), mid(name)) < .035;
+  const pile = name => { const c = mid(name), list = s.outline(name), wide = Math.abs(list[1].x - list[0].x) / 2; return tokens.filter(token => Math.abs(at(token).z - c.z) < .03 && Math.abs(at(token).x - c.x) < wide && Math.abs(at(token).y - c.y) < .03).length; };
+  const spinners = kids.filter(node => size(node, 1.5, 1.5)), films = Array.from({ length: 12 }, (_, i) => s.film(i + 1)), look = s.player.look;
+  return { cells: cells, count: rest.size, seats: st.slots, fly: cards.map((card, i) => (card.visible && card.scale.x > .2 && !rest.has(i + 1) ? i + 1 : 0)).filter(Boolean), cut: kids.filter(node => size(node, 4.3, 1.9)).map(node => node.visible)[1] === true,
+    film: films.indexOf(s.player.material.map) + 1, spin: look.Spin >= 0, begun: look.Done > 0 || look.Pan > 0, end: look.Done >= .999, total: st.total,
+    D: st.cards > .9 && tokens.some(token => near(token, 'padD')), P: st.cards > .9 && tokens.some(token => near(token, 'padP')), E: st.cards > .9 ? pile('padE') : null, F: st.cards > .9 ? pile('padF') : null, waitD: spinners[0].visible, waitP: spinners[1].visible }; };
+window.RULES = [
+  [/^播第(\\d+)段$/, (g, n) => g.begun && g.film === n && !g.spin], [/^播完了$/, g => g.film === g.total && !g.spin && g.end], [/還沒開始播/, g => !g.begun], [/轉圈圈，等第(\\d+)段/, (g, n) => g.spin && g.film === (g.begun ? n - 1 : 1)],
+  [/^暫存區是空的$|暫存區是空的。/, g => g.count === 0], [/存了(\\d+)段/, (g, n) => g.count === n], [/(\\d+)個位子都滿了/, (g, n) => g.seats === n && g.count === n], [/(\\d+)個位子都是空的/, (g, n) => g.seats === n && g.count === 0],
+  [/^下載第(\\d+)段$|第(\\d+)段還在下載/, (g, a, b) => g.fly.includes(a || b)], [/^斷線了$/, g => g.cut], [/沒有空位，下載在等/, g => g.count === g.seats], [/^全部下載好了$/, g => !g.fly.length], [/^等空位$/, g => g.count === g.seats], [/^等片段$/, g => g.count === 0],
+  [/空位牌(\\d+)張/, (g, n) => g.E === n], [/片段牌(\\d+)張/, (g, n) => g.F === n], [/下載拿著牌|牌還在下載手上|下載拿到1張空位牌|下載醒了|拿到空位牌了/, g => g.D], [/播放拿著牌|牌還在播放手上|播放拿到1張片段牌|播放醒了|拿到片段牌了/, g => g.P],
+  [/下載在等空位牌|沒有空位牌，下載在等|空位牌拿光了，下載只能等/, g => g.waitD && !g.D], [/播放在等片段牌|片段牌拿光了，播放只能等/, g => g.waitP && !g.P], [/空位牌拿光了/, g => g.E === 0], [/片段牌拿光了/, g => g.F === 0],
+  [/沒有下一段可以播，播放只能等/, g => g.spin && g.count === 0], [/^下載只能等/, g => g.count === g.seats], [/第(\\d+)段沒地方放/, (g, n) => g.fly.includes(n) && g.count === g.seats], [/^轉圈圈了/, g => g.spin],
+  [/還有(\\d+)個空位/, (g, n) => g.seats - g.count === n], [/暫存區還有(\\d+)段/, (g, n) => g.count === n], [/還有(\\d+)段沒播/, (g, n) => g.count === n], [/又變回3張空位牌/, g => g.E === 3], [/被蓋掉了$/, g => g.cells[0] === 4 || g.film >= 4]
+];
+/* 說的是規則、過去的結果，或尺上某一秒，不是桌上現在的樣子 */
+window.GENERAL = [/^空了，播放要等。滿了，下載要等/, /在等的那一邊什麼都不用做/, /^第\\d+秒：/, /它在等第3段/, /^途中|途中轉圈/, /^兩次都/, /先存\\d秒/, /第\\d+秒/, /猜猜看/, /一次分散在/, /^影片又在轉圈圈了/, /^先讓影片轉圈圈$/, /左邊只管下載/, /^用牌子/, /有這張牌，就一定/, /^翻過來變成/, /^一張片段牌代表/, /^牌從頭到尾/, /怎麼知道對方/, /^牌直接到它手上/, /一交出牌，/, /想辦法/, /^再來一次/, /^下載要拿空位牌/, /^這次把/, /^它手上沒有牌/, /^如果滿了還是硬放呢/, /^點/, /播放還不知道/, /下載還不知道/, /轉圈圈|斷線|轉圈/, /^在等下一段/, /會不會|哪裡會/, /點下面任一秒/];
+window.BAD = new Map(); window.LOOKED = 0; window.LOST = new Set();
+window.TRUE_ = () => { const g = GEO(), step = guide.step.name; LOOKED++;
+  if (table.state.set !== 'stream' || table.stage.stream.state.duel > .05 || app.camera === 'screen' || table.state.sink > .01 || table.state.mat < .99) return;
+  const said = [...document.querySelectorAll('.plate.on:not(.aside)')].map(node => [node.textContent, '名牌']).concat([[document.querySelector('#say').textContent, '下面'], [document.querySelector('#note').textContent, '下面']]);
+  const now = new Set();
+  for (const [text, where] of said) { if (!text) continue; let known = false;
+    for (const [rule, good] of RULES) { const found = text.match(rule); if (!found) continue; known = true; if (where === '下面' && /^第\\d+秒：/.test(document.querySelector('#say').textContent)) continue; if (!good(g, ...found.slice(1).map(Number))) now.add([step, where, text, rule.source].join('｜')); }
+    if (!known && /在等|只能等|滿了|空的|轉圈|斷線|手上|拿到|拿光|醒了/.test(text) && !GENERAL.some(rule => rule.test(text))) LOST.add([step, where, text].join('｜')); }
+  for (const key of now) { const row = BAD.get(key) || { run: 0, most: 0, all: 0, geo: null }; row.run++; row.all++; if (row.run > row.most) { row.most = row.run; row.geo = JSON.stringify(g); } BAD.set(key, row); }
+  for (const [key, row] of BAD) if (!now.has(key)) row.run = 0; };
+window.PLAYED = () => { for (let i = 0; i < 3000 && (guide.busy || guide.tweens.length || guide.reel || app.scene.moving); i++) { T1(); TRUE_(); } for (let i = 0; i < 6; i++) { T1(); TRUE_(); } };"""
+
+
+def test_truth(browser):
+    bad, lost, looked = [], [], 0
+    for width, height in ((1280, 720), (375, 667)):
+        page = Page(browser, width, height)
+        page.run(CLOCK)
+        page.run(TRUTH)
+        page.run("openStation('stream'); PLAYED();")
+        for turn in range(110):
+            if page.run('return guide.index === guide.steps.length - 1'):
+                break
+            page.run("""const step = guide.step; if (step.walk) step.walk(); else { const all = [...document.querySelectorAll('#acts button:not([disabled])')]; (all.find(node => node.textContent.includes('在等下一段')) || document.querySelector('#acts .main')).click(); } PLAYED();""")
+        page.run("toStep(AT('牌拿光了')); PLAYED(); for (const text of value) { HIT(text); PLAYED(); }", ['下載一段'] * 4 + ['播放一段', '換另一種牌', '播放一段', '下載一段'])
+        bad += [(width, *key.split('｜'), '%.1f秒' % (row['most'] / 30), row['geo']) for key, row in page.run('return [...BAD]') if row['most'] > 3]
+        lost += [(width, text) for text in page.run('return [...LOST]')]
+        looked += page.run('return LOOKED')
+        page.close()
+    check('第4站桌機和手機，每1/30秒看一次（%d次），名牌和下面的字都沒有跟畫面相反' % looked, not bad and looked > 5000, bad)
+    check('第4站說現在是什麼狀態的句子，每一句都有規則可以對', not lost, lost)
+
+
 def on_desk(page, words):
     plates = page.run('return PLATE()')
     return all(word in plates for word in words)
@@ -1923,7 +2049,7 @@ def test_stream_rest(browser):
             good = '一次都沒有轉圈' in told if want[1] == 0 and want[3] == 16 else '第%d秒才播完' % want[3] in told if want[1] == 0 else '等了%d秒' % want[2] in told
             if not good or look[0] != want[4] or look[1] != slots:
                 wrong.append((slots, start, told, want[:4], look))
-    check('3種位子數×先存1到9秒，27種結果說的都和演算法一樣', not wrong, wrong[:3])
+    check('3種位子數×先存1到9秒，27種結果說的都和演算法一樣', not wrong, wrong)
     page.run("guide.step.choose(); SETTLE(); HIT('6個位子'); SETTLE(); HIT('先等3秒'); SETTLE(); HIT('再等3秒'); SETTLE(); HIT('現在開始播'); SETTLE();")
     check('6個位子先存6秒剛好撐過去，並且說出為什麼是6段', '播掉5段' in said(page) and '先存6段' in said(page), said(page))
     page.run(MAIN)
@@ -1968,7 +2094,7 @@ def test_stream_lab(browser):
         want = model_film(net, total, slots, start)
         if rows != want['rows'] or not told_right(told, want):
             wrong.append((number, bits, total, slots, start, told, rows[2], want['rows'][2]))
-    check('160題隨機設定：表格每一格和結尾說的次數、秒數，都和另一套獨立寫的Python一樣', not wrong, wrong[:2])
+    check('160題隨機設定：表格每一格和結尾說的次數、秒數，都和另一套獨立寫的Python一樣', not wrong, wrong)
 
     extreme = {}
     cases = {'完全沒有網路': dict(net=[0] * 14, total=10, slots=3, start=1), '網路一直都通': dict(net=[1], total=12, slots=3, start=1), '只剩最後一段': dict(net=[1, 0, 0], total=1, slots=1, start=1), '只有1個位子': dict(net=[1, 1, 0], total=10, slots=1, start=1),
@@ -1981,7 +2107,7 @@ def test_stream_lab(browser):
     check('9種極端設定按播放都會自己停下來，停在最後一秒', all(item[1] < 2000 and item[2][0] == item[2][1] and item[2][2] is False for item in extreme.values()), extreme)
     check('沒有網路說播不完、太久說只算到第40秒、其他都說得出第幾秒播完', '永遠播不完' in extreme['完全沒有網路'][0] and '40秒' in extreme['一直等到超過40秒'][0] and '沒播完' in page.run("labs.stream.load({ net: [1].concat(Array(19).fill(0)), total: 12, slots: 12, start: 20 }); labs.stream.go(99); return document.querySelector('#lab-stream .facts').innerText") and all('秒播完' in extreme[name][0] for name in cases if name not in ('完全沒有網路', '一直等到超過40秒')), extreme)
     bad = page.run("""const out = []; for (const [name, setup] of Object.entries(value)) { labs.stream.load(setup); for (let at = 0; at <= 41; at++) { labs.stream.go(at); const text = document.querySelector('#lab-stream .show').innerText; if (/undefined|null|NaN|Infinity|第0段/.test(text) || new RegExp('等第' + (setup.total + 1) + '段').test(text)) out.push([name, at, text.slice(0, 80)]); } } return out""", cases)
-    check('每一秒的說明都沒有怪字，也不會等不存在的下一段', not bad, bad[:3])
+    check('每一秒的說明都沒有怪字，也不會等不存在的下一段', not bad, bad)
 
     page.run("labs.stream.load({ net: [1, 0], total: 10, slots: 3, start: 1, other: { slots: 12, start: 10 } }); labs.stream.go(99);")
     before = [page.run("return [...document.querySelectorAll('#lab-stream .flow .chart-name > b')].map(node => node.textContent)"), say()]
@@ -2037,7 +2163,7 @@ def test_stream_lab(browser):
         page.page.wait_for_function('window.READY === true')
         if page.run('return [labs.stream.state.other, labs.stream.state.total]') != [None, 3]:
             broken.append((query, page.run('return labs.stream.state')))
-    check('16種被改壞的網址都打得開，壞的部分不採用，回到第一題或拿掉比較', not broken and page.errors == [] and page.outside == [], (broken[:3], page.errors, page.outside))
+    check('16種被改壞的網址都打得開，壞的部分不採用，回到第一題或拿掉比較', not broken and page.errors == [] and page.outside == [], (broken, page.errors, page.outside))
     page.close()
 
     cut = []
@@ -2053,9 +2179,9 @@ def test_stream_lab(browser):
             page.page.click('#lab-stream .brief')
             small = page.run("return [...document.querySelectorAll('#lab-stream .bench button, #lab-stream .bench select')].filter(node => node.offsetParent && !node.closest('.rights')).map(node => { const box = node.getBoundingClientRect(); return [node.textContent.slice(0, 6), Math.round(box.width), Math.round(box.height), box.right <= innerWidth]; }).filter(item => item[1] < 27 || item[2] < 27 || !item[3])")
             if small:
-                cut.append((width, height, '按鈕太小或跑出去', small[:4]))
+                cut.append((width, height, '按鈕太小或跑出去', small))
         page.close()
-    check('第4站自由實驗，8種畫面大小都不會左右捲動，播放按鈕和現在那一秒都看得到', not cut, cut[:4])
+    check('第4站自由實驗，8種畫面大小都不會左右捲動，播放按鈕和現在那一秒都看得到', not cut, cut)
 
 
 def model_film(net, total, slots, start):
@@ -2120,7 +2246,7 @@ def test_chapters(browser):
         if shut != [False, 'guide', 'chapters'] or page.run("return document.querySelector('#map').open") or page.errors:
             wrong.append((width, '關不掉', shut, page.errors))
         page.close()
-    check('5種畫面大小：全部章節打得開、每一站含延伸都走得到，按Esc或點旁邊會關掉', not wrong, wrong[:4])
+    check('5種畫面大小：全部章節打得開、每一站含延伸都走得到，按Esc或點旁邊會關掉', not wrong, wrong)
 
 
 LOOK = """const seen = [], root = table.stage.scene; root.updateMatrixWorld(true);
@@ -2132,7 +2258,7 @@ LOOK = """const seen = [], root = table.stage.scene; root.updateMatrixWorld(true
 def differ(old, new):
     old, new = json.loads(old), json.loads(new)
     lost = [(key, old[key], new[key]) for key in old if old[key] != new[key]]
-    return [(key, sorted(set(a or []) ^ set(b or []))[:6]) if key == 'desk' else (key, a, b) for key, a, b in lost]
+    return [(key, sorted(set(a or []) ^ set(b or []))) if key == 'desk' else (key, a, b) for key, a, b in lost]
 
 
 def test_same(browser):
@@ -2168,7 +2294,7 @@ def test_same(browser):
                 if page.run('return guide.index === guide.steps.length - 1'):
                     break
                 page.run('toStep(guide.index + 1); SETTLE();' if name == 'CPU排程' else ACT, order)
-            check(PLACE[station] + ('（' + '、'.join(order) + '）' if order else '') + '：退回上一步、直接跳步，教具、字幕、數字、名牌都和原本一樣', not bad and turn < 89, (turn, bad[:2]))
+            check(PLACE[station] + ('（' + '、'.join(order) + '）' if order else '') + '：退回上一步、直接跳步，教具、字幕、數字、名牌都和原本一樣', not bad and turn < 89, (turn, bad))
             page.close()
 
 
@@ -2193,9 +2319,9 @@ def test_leave(browser):
             page.run("document.querySelector('#to-lab').click(); STEP(.2); document.querySelector('#to-lab').click(); SETTLE();")
             if page.run(LOOK) != look:
                 lost.append((station, index, differ(look, page.run(LOOK))))
-    check('每一步都從三條路離開過，小卡、名牌、圈線、動畫都收乾淨', not left, left[:4])
-    check('每一步按自由實驗都有東西，沒有空白頁', not blank, blank[:4])
-    check('從自由實驗回來，接著原本那一步，畫面一樣', not lost, lost[:3])
+    check('每一步都從三條路離開過，小卡、名牌、圈線、動畫都收乾淨', not left, left)
+    check('每一步按自由實驗都有東西，沒有空白頁', not blank, blank)
+    check('從自由實驗回來，接著原本那一步，畫面一樣', not lost, lost)
     check('離開再回來：沒有程式錯誤', page.errors == [], page.errors)
     page.close()
 
@@ -2225,7 +2351,7 @@ def test_header(browser):
             bad += page.run("""const list = [...document.querySelectorAll('header button, header a')].filter(node => node.offsetWidth && getComputedStyle(node).visibility !== 'hidden').map(node => [node.textContent.trim() || node.id, node.getBoundingClientRect()]), out = [];
               for (const [name, box] of list) { if (box.left < 0 || box.right > innerWidth + .5) out.push([innerWidth, value, name, '跑出去']); for (const [other, rect] of list) if (name !== other && box.left < rect.left && box.right > rect.left + 1) out.push([innerWidth, value, name, other, '重疊']); }
               return out""", place)
-    check('標題列在11種大小都放得下，按鈕沒有被切掉或疊在一起', not bad, bad[:6])
+    check('標題列在11種大小都放得下，按鈕沒有被切掉或疊在一起', not bad, bad)
     page.close()
 
 
@@ -2254,7 +2380,7 @@ def test_calm(browser):
               STEP(.1);""", turn)
             if (page.run('return DRAWN') == before and page.run(look) != scene) or page.run('return guide.busy || guide.tweens.length > 0'):
                 still.append((turn, name))
-        check('減少動態：' + PLACE[station] + '走得到最後，有變化的時候畫面都會更新，沒有動畫', not still and page.run('return guide.index === guide.steps.length - 1') and page.errors == [], (still[:4], names[-1], page.errors))
+        check('減少動態：' + PLACE[station] + '走得到最後，有變化的時候畫面都會更新，沒有動畫', not still and page.run('return guide.index === guide.steps.length - 1') and page.errors == [], (still, names[-1], page.errors))
         page.close()
 
 
@@ -2291,7 +2417,7 @@ def test_framing(browser):
                     page.run('toStep(guide.index); SETTLE();')
                     cut += page.run(EDGES, name + '，還沒回答')
         page.close()
-    check('11種畫面大小、每一步，桌上的教具都完整看得到，沒有被說明卡擋住', not cut, cut[:8])
+    check('11種畫面大小、每一步，桌上的教具都完整看得到，沒有被說明卡擋住', not cut, cut)
 
 
 def test_labels(browser):
@@ -2355,7 +2481,7 @@ def test_labels(browser):
                 page.run('guide.step.touch(value); STEP(2.4);', who)
                 covered += page.run(BOXES, step + '，點' + who)
         page.close()
-    check('第1站和第2站（含延伸），6種畫面大小、每一步、每個猜測秒數，標籤都沒有跑出去或互相蓋住', not covered, covered[:8])
+    check('第1站和第2站（含延伸），6種畫面大小、每一步、每個猜測秒數，標籤都沒有跑出去或互相蓋住', not covered, covered)
     small = []
     for width, height in ((320, 568), (360, 640), (375, 553), (375, 667), (412, 915), (844, 390)):
         page = Page(browser, width, height, '?station=sync')
@@ -2371,48 +2497,21 @@ def test_labels(browser):
     check('小手機和橫放的手機：20種排法沒有壓到說明卡，每一排都點得到', not small, small)
 
 
-with sync_playwright() as player:
-    browser = player.chromium.launch(executable_path=CHROME, args=FLAT)
-    test_p0(browser)
-    test_lab(browser)
-    test_sync_lab(browser)
-    test_lock_lab(browser)
-    test_page_lab(browser)
-    test_stream_lab(browser)
-    test_edges(browser)
-    test_pages(browser)
-    test_readme(browser)
-    browser.close()
-    browser = player.chromium.launch(executable_path=CHROME, args=SOFT)
-    test_loading(browser)
-    test_about(browser)
-    test_home(browser)
-    test_answer(browser)
-    test_guide(browser)
-    test_sync(browser)
-    test_lock(browser)
-    test_watch(browser)
-    test_stale(browser)
-    test_cues(browser)
-    test_return(browser)
-    test_halfway(browser)
-    test_phone(browser)
-    test_again(browser)
-    test_intro(browser)
-    test_page(browser)
-    test_stream(browser)
-    test_cards(browser)
-    test_stream_rest(browser)
-    test_chapters(browser)
-    test_same(browser)
-    test_reason(browser)
-    test_measure(browser)
-    test_leave(browser)
-    test_sound(browser)
-    test_header(browser)
-    test_calm(browser)
-    test_framing(browser)
-    test_labels(browser)
-    browser.close()
-print('\n' + str(len(passed)) + '項通過，' + str(len(failed)) + '項沒過')
-sys.exit(1 if failed else 0)
+TESTS = {
+    'FLAT': [
+        test_p0, test_lab, test_sync_lab, test_lock_lab, test_page_lab, test_stream_lab, test_edges, test_pages, test_readme,
+    ],
+    'SOFT': [
+        test_loading, test_about, test_home, test_answer, test_guide, test_sync, test_lock, test_watch, test_stale, test_cues, test_return, test_halfway,
+        test_phone, test_again, test_intro, test_page, test_stream, test_cards, test_stream_rest, test_truth, test_chapters, test_same, test_reason, test_measure,
+        test_leave, test_sound, test_header, test_calm, test_framing, test_labels,
+    ]
+}
+
+if __name__ == '__main__':
+    with sync_playwright() as player:
+        for kind, args in (('FLAT', FLAT), ('SOFT', SOFT)):
+            browser = player.chromium.launch(executable_path=CHROME, args=args)
+            run_all(browser, TESTS[kind])
+            browser.close()
+    sys.exit(finish(TESTS['FLAT'] + TESTS['SOFT']))

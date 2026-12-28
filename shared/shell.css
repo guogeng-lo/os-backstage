@@ -150,6 +150,7 @@ body:not([data-mode=home]) #hero { opacity: 0; visibility: hidden; }
 #acts [aria-expanded] .icon:last-child { width: 1em; height: 1em; transition: rotate .18s; }
 #acts [aria-expanded=true] .icon:last-child { rotate: 180deg; }
 #acts .quiet:hover { color: var(--ink); text-decoration: underline; text-underline-offset: .3em; }
+@media (min-height: 700px) { body:not(.narrow):not(.short)[data-mode=guide][data-station=stream] #guide { min-height: 8.8em; } }
 #acts .secs { display: inline-flex; align-items: center; border: 1.5px solid #c9ced3; border-radius: 10px; color: var(--soft); white-space: nowrap; }
 #acts .secs button { min-width: 44px; min-height: 36px; padding: .4em .6em; color: var(--ink); display: grid; place-items: center; }
 #acts .secs .on-right .icon { rotate: 180deg; }

@@ -43,6 +43,9 @@ function streamStory() {
   const long = end => { const to = end > 16 ? RULER : 16; if (desk().seconds !== to) fade('seconds', to, .6); };
 
   function perform(beats, done) {
+    const rest = ((guide.settle || 0) - before) / 1000;
+    guide.settle = 0;
+    if (rest > .05) beats = beats[0].to === undefined ? [Object.assign({}, beats[0], { hold: Math.max(rest, beats[0].hold || 0) }), ...beats.slice(1)] : [{ hint: beats[0].hint, hold: rest }, ...beats];
     const go = i => {
       if (i === beats.length) { done(); return; }
       const beat = beats[i], after = () => wait(beat.hold || 0, () => go(i + 1));
@@ -86,6 +89,7 @@ function streamStory() {
     const heights = cards.map(([title, note, ...buttons]) => { tell(title, note); offer(...buttons); return box.offsetHeight; });
     const most = Math.max(...heights), grow = value => { box.style.minHeight = value + 'px'; };
     Object.assign(guide, { ended: ended, replay: null });
+    guide.settle = Math.abs(most - now) > 2 && !calm() ? before + 380 : 0;
     if (most <= now + 2) { grow(most); layout(); return; }
     guide.room = most;
     grow(now);

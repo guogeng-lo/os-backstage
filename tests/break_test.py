@@ -1,0 +1,111 @@
+# OS：幕後 | Copyright (c) 2026 guogeng-lo | 保留所有權利，見LICENSE.txt
+import json
+import pathlib
+import sys
+from playwright.sync_api import sync_playwright
+
+REPORT = sys.argv[sys.argv.index('--report') + 1] if '--report' in sys.argv else None
+sys.argv = sys.argv[:1]
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import ui_test as ui
+
+FACTS = 'const desk = table.stage.stream, real = desk.now, memory = {}; desk.now = () => { const f = Object.assign({}, real()); f.waits = Object.assign({}, f.waits); %s; return f; };'
+KEEP = 'window.watch = () => {};'
+FULL = ('牌拿光了', ['3段', '播放拿走', '把牌交出去'])
+EMPTY = ('換播放在等', ['下載'])
+CASES = [
+    ('第2步播放已經恢復，下面還寫只能等', ('換你來等', ['播放一段', '播放一段', '下載一段']), KEEP, 'BAD', '播放只能等'),
+    ('第2步下載已經恢復，下面還寫只能等', ('換你來等', ['下載一段', '下載一段', '下載一段', '播放一段']), KEEP, 'BAD', '下載只能等'),
+    ('第7步牌已經離開手上，名牌還說在手上', FULL, FACTS % "if (f.step && f.step.kind === 'give' && f.step.who === 'd') f.woken = 'd'", 'BAD', '拿到空位牌了'),
+    ('第7步下載還沒拿到牌，就說拿到了', FULL, FACTS % 'if (f.step && f.step.wake) { f.woken = f.step.wake; f.waits[f.step.wake] = false; }', 'BAD', '拿到空位牌了'),
+    ('第7步下載已經放進去，名牌還寫在等', FULL, FACTS % 'if (f.waits.d) memory.k = f.k; if (f.k >= memory.k && f.k <= memory.k + 2) f.waits.d = true', 'BAD', '下載在等空位牌'),
+    ('第7步播放還沒拿到牌，就說拿到了', EMPTY, FACTS % 'if (f.step && f.step.wake) { f.woken = f.step.wake; f.waits[f.step.wake] = false; }', 'BAD', '拿到片段牌了'),
+    ('第7步播放已經拿走，名牌還寫在等', EMPTY, FACTS % 'if (f.waits.p) memory.k = f.k; if (f.k >= memory.k && f.k <= memory.k + 2) f.waits.p = true', 'BAD', '播放在等片段牌'),
+    ('第1段早就播完了，名牌還寫播第1段', ('換你來等', ['播放一段']), FACTS % 'if (f.shown) f.shown = 1', 'BAD', '播第1段'),
+    ('暫存區的段數慢一步才變', ('換你來等', ['下載一段']), FACTS % 'const ops = desk.state.ops; f.count = f.k > 1 ? ops[f.k - 2].count : 0', 'BAD', '存了'),
+    ('「下一個播」指錯格子', ('換你來等', ['下載一段']), "const desk = table.stage.stream, real = desk.anchor; desk.anchor = name => { const p = real(name); if (name !== 'take') return p; const wide = real('slot1').u - real('slot0').u; return Object.assign({}, p, { u: p.u + wide }); };", 'BAD', '下一個播'),
+    ('「下一個放」畫在錯的格子', ('換你來等', ['下載一段']), "const judge = TRUE_; window.TRUE_ = () => { const goal = table.stage.stream.group.children.find(node => node.isMesh && node.geometry.parameters && Math.abs(node.geometry.parameters.width - 4.3) < 1e-6 && Math.abs(node.geometry.parameters.height - 2.75) < 1e-6); if (goal && goal.visible) { const wide = table.stage.stream.anchor('slot1').u - table.stage.stream.anchor('slot0').u; goal.position.x += goal.position.x > 0 ? -wide : wide; } judge(); };", 'BAD', '「下一個放」在第'),
+    ('名牌收起來又跑出來', ('換你來等', ['播放一段']), "let n = 0; const judge = TRUE_; window.TRUE_ = () => { const node = guide.labels[0].node; if (node.classList.contains('on')) n++; if (n > 8 && n < 20) node.classList.add('aside'); judge(); };", 'HOPS', '下載'),
+    ('動畫途中，下面那一句還來不及讀完就換掉', ('換你來等', ['播放一段', '播放一段', '下載一段']), "let n = 0; const real = watch; const judge = TRUE_; window.TRUE_ = () => { n++; if (guide.busy && n % 10 === 0) real(n % 20 ? '哪裡會轉圈圈？' : '下載跟得上嗎？'); judge(); };", 'HINTS', '哪裡會轉圈圈'),
+    ('多了一句沒有登記過的話', ('換你來等', ['播放一段']), "const real = tell; window.tell = (say, note) => real(say, '這一句沒有登記過。');", 'LOST', '這一句沒有登記過'),
+]
+CLICK = """const [name, presses] = value; if (app.station !== 'stream') openStation('stream'); toStep(guide.steps.findIndex(step => step.name === name)); PLAYED();
+  for (const text of presses) { const button = [...document.querySelectorAll('#acts button')].find(node => node.textContent.includes(text) && !node.disabled); if (!button) return '按不到「' + text + '」'; button.click(); PLAYED(); }
+  return ''"""
+CAUGHT = """if (value === 'BAD') return [...BAD].filter(([key, row]) => row.most > 3 || key.includes('｜桌上｜')).map(([key, row]) => key.split('｜').slice(0, 3).join('｜') + '　' + (row.most / 30).toFixed(1) + '秒');
+  if (value === 'HOPS') return [...HOPS].map(item => item.join('　')); if (value === 'HINTS') return [...HINTS].map(([text, run]) => [text, run]);
+  return [...LOST];"""
+
+
+def found(browser, way, breaks, kind):
+    page = ui.Page(browser, 1280, 720)
+    page.run(ui.CLOCK + ui.TRUTH)
+    page.run("openStation('stream'); PLAYED();")
+    if breaks:
+        page.run(breaks)
+    stop = page.run(CLICK, list(way))
+    rows = page.run(CAUGHT, kind)
+    page.close()
+    if stop:
+        raise RuntimeError(stop)
+    general = set(ui.GENERAL.strip().split('\n'))
+    if kind == 'HINTS':
+        rows = ['%s　%.1f秒' % (text, run / 30) for text, run in rows if run / 30 < len(ui.re.sub('[，。？：「」]', '', text.split('｜')[1])) / 7]
+    if kind == 'LOST':
+        rows = [text for text in rows if text not in general]
+    return rows
+
+
+def report_itself():
+    out = []
+
+    def test_one(browser):
+        ui.check('有走到的', True)
+
+    def test_two(browser):
+        ui.check('停掉之前走到的', True)
+        raise ValueError('故意停掉')
+
+    def test_three(browser):
+        ui.check('這次沒有選的', True)
+    keep, plan = ui.OPTIONS.copy(), ui.PLAN
+    ui.PLAN = pathlib.Path('/tmp/break-plan.json')
+    ui.PLAN.write_text(json.dumps({'test_one': ['有走到的', '漏掉的那一項'], 'test_two': ['停掉之前走到的', '停掉之後的'], 'test_three': ['這次沒有選的']}, ensure_ascii=False), encoding='utf-8')
+    ui.OPTIONS.update(only='test_one,test_two', plan=False, report=None)
+    ui.RESULTS.clear()
+    fake = type('Browser', (), {'contexts': []})()
+    ui.run_all(fake, [test_one, test_two, test_three])
+    code = ui.finish([test_one, test_two, test_three])
+    got = {(row['kind'], row['name']) for row in ui.RESULTS}
+    out.append(('少了一項，會說出是哪一項沒走到', ('NOTRUN', '漏掉的那一項') in got and code == 1))
+    out.append(('測試中途停掉，停掉的地方和後面沒走到的都列出來', ('ERROR', 'test_two中途停掉') in got and ('NOTRUN', '停掉之後的') in got))
+    out.append(('這次沒有選的，會列成這次不跑，不會不見', ('SKIP', '這次沒有選的') in got))
+    ui.OPTIONS.clear()
+    ui.OPTIONS.update(keep)
+    ui.PLAN.unlink()
+    ui.PLAN = plan
+    return out
+
+
+if __name__ == '__main__':
+    rows, good = [], True
+    with sync_playwright() as player:
+        browser = player.chromium.launch(executable_path=ui.CHROME, args=ui.SOFT)
+        for name, way, breaks, kind, word in CASES:
+            before = found(browser, way, '', kind)
+            after = found(browser, way, breaks, kind)
+            caught = [text for text in after if word in text]
+            fine = not before and bool(caught)
+            good &= fine
+            rows.append({'弄壞什麼': name, '沒弄壞的時候': before, '弄壞以後抓到': after, '對不對': fine})
+            print(('抓到了　' if fine else '沒抓到　') + name + '　' + (caught[0] if caught else str(after[:2])) + ('' if not before else '　沒弄壞就有問題：' + str(before[:2])), flush=True)
+        browser.close()
+    print('\n下面幾行是故意弄出來的假結果，用來看報告會不會漏')
+    for name, fine in report_itself():
+        good &= fine
+        rows.append({'弄壞什麼': name, '對不對': fine})
+        print(('抓到了　' if fine else '沒抓到　') + name)
+    print('\n%d種，抓到%d種' % (len(rows), sum(row['對不對'] for row in rows)))
+    if REPORT:
+        pathlib.Path(REPORT).write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding='utf-8')
+    sys.exit(0 if good else 1)

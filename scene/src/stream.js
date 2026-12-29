@@ -436,7 +436,7 @@ export function createStream(THREE, tools) {
     if (name === 'net') return { u: P.net[0], h: FLOOR + 1, v: P.net[1] + 3.65 };
     if (name === 'tray') return { u: P.tray[0], h: FLOOR + .2, v: P.tray[1] - grid().d / 2 - (P === PLACES.tall && state.marks > .5 && state.slots <= 3 ? .75 : .2) };
     if (name === 'under') return { u: P.tray[0] + 5.2, h: FLOOR + .2, v: P.tray[1] - grid().d / 2 - 1.7 };
-    if (name === 'old') { const s = seat(0); return { u: s.u, h: FLOOR + .8, v: s.v + CARD.d / 2 * s.size + 1.25 }; }
+    if (name.startsWith('old')) { const s = seat(Number(name.slice(3))); return { u: s.u, h: FLOOR + .8, v: s.v + CARD.d / 2 * s.size + 1.25 }; }
     if (name === 'out') return { u: P.screen[0], h: FLOOR + .2, v: P.screen[1] - P.screen[3] / 2 - .25 };
     if (marks[name]) return marks[name];
     if (/^pad[EFDP]$/.test(name)) { const [u, v] = P.cards[name[3]]; return { u: u, h: FLOOR + .3, v: v + TOKEN.d / 2 + 1.1 }; }
@@ -481,5 +481,5 @@ export function createStream(THREE, tools) {
   }
   function setLayout(name) { P = PLACES[name]; }
   const vital = [...cards, ...bricks, ...tokens];
-  return { player, group, state, now, beats: [PRESSED, TIMED], refresh, tick, anchor, hit, prepare, setLayout, vital, outline, film, bodies };
+  return { art: n => cardSkins[n - 1].map.image, player, group, state, now, beats: [PRESSED, TIMED], refresh, tick, anchor, hit, prepare, setLayout, vital, outline, film, bodies };
 }

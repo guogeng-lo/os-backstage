@@ -225,5 +225,5 @@ export function createPages(THREE, tools) {
   }
   function setLayout(name) { P = PLACES[name]; }
   const vital = [...cards, ...homes, ...requests];
-  return { group, state, refresh, tick, anchor, hit, prepare, setLayout, vital, outline };
+  return { art: n => arts[n - 1].map.image, group, state, refresh, tick, anchor, hit, prepare, setLayout, vital, outline };
 }

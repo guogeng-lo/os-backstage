@@ -98,7 +98,7 @@ function paintStart() {
 function leaveGuide() {
   if (app.mode === 'guide' && guide.step) app.places[app.station] = { steps: guide.steps, index: guide.index, open: !guide.ended && !isLast(guide.steps, guide.index) };
   Object.assign(guide, { tweens: [], run: null, reel: null, busy: false, paused: false, step: null, dims: [], sortable: false, flag: null });
-  $('#orders').hidden = $('#causes').hidden = true;
+  $('#orders').hidden = $('#causes').hidden = $('#twins').hidden = true;
   if (!app.scene) return;
   label([]);
   app.scene.setParcels([]);

@@ -242,7 +242,7 @@ function toStep(index, jump) {
   guide.room = 0;
   Object.assign(guide, { tweens: [], run: null, reel: null, busy: false, paused: false, ended: false, replay: null, jump: Boolean(jump), status: null, sortable: false, flag: null, unset: false, dims: [], labels: [], stress: null, watch: 0, mark: null, trace: null, bare: false });
   tidy();
-  $('#orders').hidden = $('#causes').hidden = true;
+  $('#orders').hidden = $('#causes').hidden = $('#twins').hidden = true;
   if (app.scene.setParcels) app.scene.setParcels([]);
   app.scene.setFilm(null);
   app.scene.hover(null);

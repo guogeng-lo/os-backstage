@@ -1,4 +1,6 @@
 # OS：幕後 | Copyright (c) 2026 guogeng-lo | 保留所有權利，見LICENSE.txt
+import contextlib
+import io
 import json
 import pathlib
 import sys
@@ -30,6 +32,8 @@ CASES = [
     ('空位牌的張數照看得到的空格寫', ('牌子', ['先拿一張空位牌']), FACTS % "f.pile = Object.assign({}, f.pile, { E: desk.state.slots - f.count })", 'BAD', '空位牌3張'),
     ('動畫播完說明卡才變高，桌子跳一下', ('牌子', ['先拿一張空位牌', '放進去', '翻面']), "const real = watch; window.watch = text => { document.querySelector('#guide').style.minHeight = '0'; real(text); };", 'JUMP', '說明卡'),
     ('按了名詞，畫面沒有跟著更新', ('生產者消費者', ['對照', '中間', '數量']), "const real = app.scene.wake; app.scene.wake = () => { if (window.FORCE) real(); };", 'STALE', '名牌'),
+    ('第8步，把斷線說成位子放滿了', ('一次斷5秒', ['換成12個', '改先存幾秒', '等3秒', '等3秒', '等1秒', '現在開始播']), "const real = explainWait; window.explainWait = run => { const why = real(run); return Object.assign(why, { full: why.cut, cut: [] }); };", 'CAUSE', '不可能放滿12個位子'),
+    ('第5步，兩秒沒地方放卻只說少了一段', ('什麼時候播', ['先等1秒', '再等1秒', '再等1秒', '再等1秒', '再等1秒', '再等1秒', '現在開始播']), "const real = explainBuffer; window.explainBuffer = run => { const why = real(run); return Object.assign(why, { lost: why.lost.slice(0, 1) }); };", 'CAUSE', '說少下載1段'),
     ('多了一句沒有登記過的話', ('換你來等', ['播放一段']), "const real = tell; window.tell = (say, note) => real(say, '這一句沒有登記過。');", 'LOST', '這一句沒有登記過'),
 ]
 CLICK = """const [name, presses] = value; if (app.station !== 'stream') openStation('stream'); toStep(guide.steps.findIndex(step => step.name === name)); PLAYED();
@@ -39,12 +43,13 @@ CAUGHT = """if (value === 'BAD') return [...BAD].filter(([key, row]) => row.most
   if (value === 'HOPS') return [...HOPS].map(item => item.join('　')); if (value === 'HINTS') return [...HINTS].map(([text, run]) => [text, run]);
   if (value === 'JUMP' || value === 'STALE') return OUT;
   return [...LOST];"""
+CAUSE_OF = {'一次斷5秒': (12, 7), '什麼時候播': (3, 6)}
 WATCHES = {
     'JUMP': "window.OUT = []; const tall = () => document.querySelector('#guide').offsetHeight; window.EACH = text => { T1(); T1(); const from = tall(); PLAYED(); if (Math.abs(tall() - from) > 1) OUT.push('按「' + text + '」，說明卡從' + from + '變成' + tall()); };",
     'STALE': "window.OUT = []; const look = () => [...document.querySelectorAll('.plate.on:not(.aside)')].map(node => node.textContent).join('、'); window.EACH = text => { for (let i = 0; i < 40; i++) T1(); const old = look(); window.FORCE = true; app.scene.wake(); window.FORCE = false; T1(); T1(); if (look() !== old) OUT.push('按「' + text + '」，名牌是「' + old + '」，重畫以後才變成「' + look() + '」'); };"
 }
 WHO = {'BAD': 'test_truth 名牌和下面的字都沒有跟畫面相反', 'HOPS': 'test_truth 名牌不會在同一步裡收起來又跑出來', 'HINTS': 'test_truth 下面的每一句都停得夠久', 'LOST': 'test_truth 每一句話不是有規則可以對，就是列在清單裡',
-       'JUMP': 'test_steady 說明卡換過高度以後，到播完都不變', 'STALE': 'test_redraw、test_terms 按了以後畫面會自己更新'}
+       'JUMP': 'test_steady 說明卡換過高度以後，到播完都不變', 'STALE': 'test_redraw、test_terms 按了以後畫面會自己更新', 'CAUSE': 'test_causes 播完說的原因，每一種選法都要成立'}
 
 
 def found(browser, way, breaks, kind):
@@ -56,7 +61,7 @@ def found(browser, way, breaks, kind):
     if breaks:
         page.run(breaks)
     stop = page.run(CLICK, list(way))
-    rows = page.run(CAUGHT, kind)
+    rows = ui.causes(ui.said(page), ui.CAUSE_NETS[way[0]], *CAUSE_OF[way[0]]) if kind == 'CAUSE' and not stop else page.run(CAUGHT, kind)
     page.close()
     if stop:
         raise RuntimeError(stop)
@@ -69,32 +74,41 @@ def found(browser, way, breaks, kind):
 
 
 def report_itself():
-    out = []
-
-    def test_one(browser):
-        ui.check('有走到的', True)
-
-    def test_two(browser):
-        ui.check('停掉之前走到的', True)
-        raise ValueError('故意停掉')
-
-    def test_three(browser):
-        ui.check('這次沒有選的', True)
+    full = {'test_one': ['有走到的'], 'test_two': ['停掉之前走到的', '停掉之後的'], 'test_three': ['第三支']}
     keep, plan = ui.OPTIONS.copy(), ui.PLAN
-    ui.PLAN = pathlib.Path('/tmp/break-plan.json')
-    ui.PLAN.write_text(json.dumps({'test_one': ['有走到的', '漏掉的那一項'], 'test_two': ['停掉之前走到的', '停掉之後的'], 'test_three': ['這次沒有選的']}, ensure_ascii=False), encoding='utf-8')
-    ui.OPTIONS.update(only='test_one,test_two', plan=False, report=None)
-    ui.RESULTS.clear()
-    fake = type('Browser', (), {'contexts': []})()
-    ui.run_all(fake, [test_one, test_two, test_three])
-    code = ui.finish([test_one, test_two, test_three])
-    got = {(row['kind'], row['name']) for row in ui.RESULTS}
-    out.append(('少了一項，會說出是哪一項沒走到', ('NOTRUN', '漏掉的那一項') in got and code == 1))
-    out.append(('測試中途停掉，停掉的地方和後面沒走到的都列出來', ('ERROR', 'test_two中途停掉') in got and ('NOTRUN', '停掉之後的') in got))
-    out.append(('這次沒有選的，會列成這次不跑，不會不見', ('SKIP', '這次沒有選的') in got))
+
+    def go(miss=False, stop=False, skip=False):
+        def test_one(browser):
+            ui.check('有走到的', True)
+
+        def test_two(browser):
+            ui.check('停掉之前走到的', True)
+            if stop:
+                raise ValueError('故意停掉')
+            ui.check('停掉之後的', True)
+
+        def test_three(browser):
+            ui.check('第三支', True)
+        ui.PLAN = pathlib.Path('/tmp/break-plan.json')
+        ui.PLAN.write_text(json.dumps(dict(full, test_one=['有走到的', '漏掉的那一項']) if miss else full, ensure_ascii=False), encoding='utf-8')
+        ui.OPTIONS.update(only='test_one,test_two' if skip else None, plan=False, report=None)
+        ui.RESULTS.clear()
+        tests, fake = [test_one, test_two, test_three], type('Browser', (), {'contexts': []})()
+        with contextlib.redirect_stdout(io.StringIO()):
+            ui.run_all(fake, tests)
+            code = ui.finish(tests)
+        rows = ['%s %s' % (row['kind'], row['name']) for row in ui.RESULTS if row['kind'] != 'PASS']
+        ui.PLAN.unlink()
+        return rows + (['結束代碼%d' % code] if code else [])
+    out = []
+    for name, how, args, want in (
+        ('少跑一項，報告要說得出是哪一項沒走到', '清單裡多一項，測試沒有走到它', {'miss': True}, ['NOTRUN 漏掉的那一項', '結束代碼1']),
+        ('測試中途停掉，停掉的地方和後面沒走到的都要列出來', '第二支測試跑到一半丟出錯誤', {'stop': True}, ['ERROR test_two中途停掉', 'NOTRUN 停掉之後的']),
+        ('這次沒有選的，要列成這次不跑，不能不見', '只選前兩支來跑', {'skip': True}, ['SKIP 第三支'])):
+        before, after, again = go(), go(**args), go()
+        out.append({'類別': '測試報告', '弄壞什麼': name, '怎麼弄壞': how, '走法': '三支假的測試', '應該抓到的測試': '測試報告自己', '沒弄壞的時候': before, '弄壞以後抓到': after, '換回來以後': again, '對不對': not before and not again and all(item in after for item in want)})
     ui.OPTIONS.clear()
     ui.OPTIONS.update(keep)
-    ui.PLAN.unlink()
     ui.PLAN = plan
     return out
 
@@ -110,15 +124,17 @@ if __name__ == '__main__':
             caught = [text for text in after if word in text]
             fine = not before and bool(caught) and not again
             good &= fine
-            rows.append({'弄壞什麼': name, '怎麼弄壞': breaks, '走法': '，'.join([way[0], *way[1]]), '應該抓到的測試': WHO[kind], '沒弄壞的時候': before, '弄壞以後抓到': after, '換回來以後': again, '對不對': fine})
+            rows.append({'類別': '作品', '弄壞什麼': name, '怎麼弄壞': breaks, '走法': '，'.join([way[0], *way[1]]), '應該抓到的測試': WHO[kind], '沒弄壞的時候': before, '弄壞以後抓到': after, '換回來以後': again, '對不對': fine})
             print(('抓到了　' if fine else '沒抓到　') + name + '　' + (caught[0] if caught else str(after[:2])) + '　換回來' + ('是好的' if not again else '還是有問題：' + str(again[:2])) + ('' if not before else '　沒弄壞就有問題：' + str(before[:2])), flush=True)
         browser.close()
-    print('\n下面幾行是故意弄出來的假結果，用來看報告會不會漏')
-    for name, fine in report_itself():
-        good &= fine
-        rows.append({'弄壞什麼': name, '應該抓到的測試': '測試報告自己', '對不對': fine})
-        print(('抓到了　' if fine else '沒抓到　') + name)
-    print('\n%d種，抓到%d種' % (len(rows), sum(row['對不對'] for row in rows)))
+    print('\n下面看的是測試報告自己會不會漏，跟作品沒有關係')
+    for row in report_itself():
+        good &= row['對不對']
+        rows.append(row)
+        print(('抓到了　' if row['對不對'] else '沒抓到　') + row['弄壞什麼'] + '　' + '、'.join(row['弄壞以後抓到']))
+    for kind in ('作品', '測試報告'):
+        some = [row['對不對'] for row in rows if row['類別'] == kind]
+        print('%s：弄壞%d種，抓到%d種' % (kind, len(some), sum(some)))
     if REPORT:
         pathlib.Path(REPORT).write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding='utf-8')
     sys.exit(0 if good else 1)

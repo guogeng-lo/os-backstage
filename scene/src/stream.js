@@ -12,7 +12,9 @@ const TOKEN = { w: 3, h: .34, d: 2.2 };
 const BRICK = { w: 2.05, h: .6, d: 2.5 };
 const MOST = 12;
 const SHORT = 16, LONG = 22;
-const BEAT = { stall: .1, lift: .12, seen: .42, load: .18, ready: .76, land: .97, pick: .06, turned: .38, pass: .44, hold: .92 };
+const MOVES = { stall: .1, pick: .06, turned: .38, pass: .44, hold: .92 };
+const PRESSED = { ...MOVES, lift: .06, seen: .66, load: .03, ready: .28, land: .95 };
+const TIMED = { ...MOVES, lift: .05, seen: .4, load: .04, ready: .52, land: .97 };
 const PLACES = {
   wide: { net: [-14, 6.1], tray: [-2.55, 6.1], screen: [11.5, 6.1, 10.4, 7.2], rail: [-2.6], tape: [-2.6], duel: [[6.4], [-1.8]], per: [SHORT, LONG], room: 34.4, wells: 1, gate: .19, many: [.82, .5], cards: { E: [-8.2, -3.7], F: [3.1, -3.7], D: [-14, -.3], P: [11.5, -.3] }, gap: 3.35 },
   tall: { net: [-6.3, 14.2], tray: [0, 3.9], screen: [4.1, 14.2, 11.2, 7.2], rail: [-3.75, -9.15], tape: [-6.05], duel: [[11.6, 6.6], [-1.2, -6.2]], per: [SHORT / 2, LONG / 2], room: 19.8, wells: 1.06, gate: .27, many: [.84, .6], cards: { E: [-5.05, -8.1], F: [5.05, -8.1], D: [-6.6, -3.4], P: [6.6, -3.4] }, gap: 3.12 }
@@ -24,7 +26,7 @@ export function createStream(THREE, tools) {
   group.visible = false;
   tools.group.add(group);
   let P = PLACES.wide;
-  const state = { ops: [], at: 0, slots: 3, total: 10, net: [], known: 0, seen: 0, seconds: SHORT, ruler: 1, marks: 1, times: 1, spots: [], peek: -1, rows: [], duel: 0, morph: 0, cards: 0, pads: { E: 1, F: 1, D: 1, P: 1 }, ghost: 1, knock: 0, spin: 0 };
+  const state = { ops: [], at: 0, slots: 3, total: 10, net: [], known: 0, seen: 0, seconds: SHORT, ruler: 1, marks: 1, times: 1, spots: [], peek: -1, rows: [], duel: 0, morph: 0, cards: 0, pads: { E: 1, F: 1, D: 1, P: 1 }, ghost: 1, knock: 0, spin: 0, swift: false };
   const add = mesh => { shaded(mesh); group.add(mesh); return mesh; };
   const set = (mesh, u, h, v, size = 1) => { mesh.position.set(u, h, -v); mesh.scale.setScalar(size); mesh.visible = size > .01; };
   const wear = (mesh, material) => { if (mesh.material !== material) mesh.material = material; };
@@ -215,11 +217,12 @@ export function createStream(THREE, tools) {
     return { u: u + (where.length > 1 ? (Number(where.slice(1)) - 1) * P.gap : 0), v: v };
   }
 
+  const beat = () => (state.net.length ? TIMED : PRESSED);
   function now() {
-    const total = state.ops.length;
+    const BEAT = beat(), total = state.ops.length;
     const at = clamp(state.at, 0, total), k = Math.min(Math.floor(at + 1e-6), total), t = at - k < 1e-5 ? 0 : at - k;
     const step = t > 0 ? state.ops[k] : null, last = k > 0 ? state.ops[k - 1] : null, any = step || last;
-    const plays = Boolean(step) && Number.isInteger(step.play), seen = plays && t >= BEAT.seen, landed = Boolean(step && step.got) && t >= BEAT.land - .03;
+    const plays = Boolean(step) && Number.isInteger(step.play), seen = plays && t >= BEAT.seen, landed = Boolean(step && step.got) && t >= lerp(BEAT.ready, BEAT.land, .86);
     const dry = one => one.play === 'wait' || one.playing === 'wait';
     let stuck = false;
     for (let i = k - 1; i >= 0; i--) { if (dry(state.ops[i])) { stuck = true; break; } if (state.ops[i].play !== null) break; }
@@ -240,7 +243,7 @@ export function createStream(THREE, tools) {
     }
     return {
       k: k, t: t, step: step, last: last, was: was, stuck: stuck,
-      count: (last ? last.count : 0) - (plays && t >= BEAT.lift ? 1 : 0) + (landed && step.over === null ? 1 : 0),
+      count: (last ? last.count : 0) - (plays && t >= lerp(BEAT.lift, BEAT.seen, .15) ? 1 : 0) + (landed && step.over === null ? 1 : 0),
       shown: seen ? step.play : (last && last.shown) || null,
       next: landed ? step.next : step ? step.got || step.next : last ? last.next : 1,
       cut: Boolean(any && any.link === 'cut'),
@@ -251,7 +254,7 @@ export function createStream(THREE, tools) {
   }
 
   function refresh() {
-    const duel = ease(state.duel), rest = 1 - duel;
+    const BEAT = beat(), duel = ease(state.duel), rest = 1 - duel;
     const total = state.ops.length, facts = now(), { k, t, step, last } = facts;
     const held = last ? last.tray : [];
 
@@ -279,7 +282,8 @@ export function createStream(THREE, tools) {
     }
     if (step && step.from !== null) {
       const e = ease(part(t, BEAT.lift, BEAT.seen)), n = step.play;
-      if (e < 1) fly(cards[n - 1], seat(step.from), inside(), e, 1.6, 1.1);
+      if (e < 1 && state.swift) { const s = seat(step.from); set(cards[n - 1], s.u, s.h, s.v, s.size * (1 - e)); }
+      else if (e < 1) fly(cards[n - 1], seat(step.from), inside(), e, 1.6, 1.1);
       cards[n - 1].scale.multiplyScalar(rest * (1 - ease(part(e, .72, 1)) * .96));
     }
     const covered = step ? step.over || null : last ? last.over || null : null, slid = step ? ease(part(t, .92, 1)) : 1;
@@ -303,7 +307,9 @@ export function createStream(THREE, tools) {
         if (step && step.got && gate > 0) { from = out; e = ease(part(t, .16, BEAT.land)); gate = 0; loaded = 1; }
       } else if (step && step.link === 'full') gate = last && last.link === 'full' ? 1 : ease(part(t, .1, .42));
       else if (last && last.link === 'full') gate = step ? 1 - ease(part(t, 0, .16)) : 1;
-      fly(mesh, from, gate > 0 ? out : spot, gate > 0 ? gate : e, gate > 0 ? .5 : step && step.over ? 2.2 : 2);
+      const swift = state.swift && step && step.got && gate === 0;
+      if (swift) { const at = e < .5 ? from : spot; set(mesh, at.u, at.h, at.v, at.size * Math.abs(1 - 2 * e)); }
+      else fly(mesh, from, gate > 0 ? out : spot, gate > 0 ? gate : e, gate > 0 ? .5 : step && step.over ? 2.2 : 2);
       if (step && step.over && e > .5) mesh.position.y = Math.max(mesh.position.y, FLOOR + .42 + CARD.h * seat(step.to).size * (1.5 - part(t, .9, 1)));
       if (step && step.link === 'full' && !stuck) mesh.position.x -= lift(part(t, .72, .88)) * .3;
       mesh.scale.multiplyScalar(rest);
@@ -475,5 +481,5 @@ export function createStream(THREE, tools) {
   }
   function setLayout(name) { P = PLACES[name]; }
   const vital = [...cards, ...bricks, ...tokens];
-  return { player, group, state, now, BEAT, refresh, tick, anchor, hit, prepare, setLayout, vital, outline, film, bodies };
+  return { player, group, state, now, beats: [PRESSED, TIMED], refresh, tick, anchor, hit, prepare, setLayout, vital, outline, film, bodies };
 }

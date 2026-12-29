@@ -1,6 +1,12 @@
 /*! OS：幕後 | Copyright (c) 2026 guogeng-lo | 保留所有權利，見LICENSE.txt */
 function introStory() {
   const PARTS = { cpu: { name: 'CPU', ring: 'pumpFar', at: 'cpuTop' }, ram: { name: '記憶體', ring: 'ramFar', at: 'ramTop' }, ssd: { name: 'SSD', ring: 'ssdFar', at: 'ssdTop' } };
+  const TROUBLES = [
+    { station: 'cpu', at: 'cpuTop', text: '1 誰先執行？', uses: ['cpu'], why: 'CPU一次只能做一個工作，所以要決定誰先做。' },
+    { station: 'sync', at: 'bridge', text: '2 為什麼少算？', uses: ['cpu', 'ram'], why: '兩邊輪流用CPU，改的卻是記憶體裡同一份資料。' },
+    { station: 'page', at: 'ramTop', text: '3 記憶體滿了？', uses: ['ram', 'ssd'], why: '記憶體放不下就要搬走一份，等一下要用再從SSD拿。' },
+    { station: 'stream', at: 'below', text: '4 影片轉圈圈？', uses: ['cpu', 'ram'], why: '影片從網路下載，先存在記憶體，再拿到螢幕上播。' }
+  ];
   const parcels = [];
   const show = () => app.scene.setParcels(parcels);
   function place(...list) { parcels.splice(0, parcels.length, ...list); show(); }
@@ -112,9 +118,13 @@ function introStory() {
       clear();
       place();
       app.done.intro = true;
-      const go = (part, station, text) => sign(part, { text: text, look: 'ask', act: () => openStation(station) });
-      label([go('cpu', 'cpu', '1 誰先執行？'), go('ram', 'sync', '2 為什麼少算？'), go('ssd', 'page', '3 記憶體滿了？')]);
-      tell('程式一多，就要有人決定。換你來當作業系統', '三個零件各有一個麻煩，照順序玩最好懂，也可以直接點有興趣的。');
+      const all = '有四個麻煩在等你，大多要好幾個零件一起配合。照順序玩最好懂，也可以直接點有興趣的。';
+      const say = text => { if (guide.step === this) $('#note').textContent = text; };
+      label(TROUBLES.map(item => {
+        const light = () => { app.scene.hover(item.uses.map(part => PARTS[part].ring)); say(item.why); }, dim = () => { app.scene.hover(null); say(all); };
+        return { at: item.at, text: item.text, look: 'ask', scene: true, act: () => openStation(item.station), enter: light, leave: dim, props: { 'data-to': item.station, onfocus: light, onblur: dim } };
+      }));
+      tell('程式一多，就要有人決定。換你來當作業系統', all);
       free({ text: '第1站：誰先執行？', act: () => openStation('cpu') });
     }
   };

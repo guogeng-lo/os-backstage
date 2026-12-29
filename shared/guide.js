@@ -76,7 +76,9 @@ const table = {
   back(done) {
     const state = this.state;
     if (!state.plan || state.time <= 0) { state.time = 0; if (done) done(); return; }
-    glide(Math.min(state.time, state.plan.total + 2), 0, 1.1, value => { state.time = value; }, { done: done });
+    state.back = { time: Math.min(state.time, state.plan.total + 2), e: 0 };
+    state.time = 0;
+    glide(0, 1, 1.1, value => { state.back.e = value; }, { curve: steady, done: () => { state.back = null; if (done) done(); } });
   },
   play(plan, pace, done) {
     this.state.plan = plan;
@@ -88,6 +90,7 @@ const table = {
     const run = guide.run;
     if (!run) return;
     guide.run = null;
+    this.state.flow = 1;
     this.state.time = run.plan.total + 2;
     app.scene.wake();
     if (run.done) run.done();
@@ -100,6 +103,7 @@ function runClock(dt) {
   const state = table.state;
   const speed = run.pace.find(item => state.time < item[0]) || run.pace[run.pace.length - 1];
   run.speed = run.speed === undefined ? speed[1] : run.speed + (speed[1] - run.speed) * (1 - Math.exp(-dt * 5));
+  state.flow = run.speed;
   const second = Math.floor(state.time);
   state.time += dt * run.speed;
   if (Math.floor(state.time) > second) playSound('tick');
@@ -108,18 +112,43 @@ function runClock(dt) {
 }
 
 const gear = () => table.stage.gear().state;
+function tidy() {
+  table.stage.settle(1);
+  Object.assign(table.state, { lift: null, held: null, leap: null, back: null, flow: 1 });
+}
+const HOMEWARD = .95;
+const SEEK = 'seek';
+const backing = () => Boolean(guide.reel) && (guide.reel.home || guide.reel.to < gear().at);
+function settleTo(change, done) {
+  app.scene.wake();
+  guide.reel = null;
+  if (guide.jump || calm()) { change(); if (done) done(); return; }
+  table.stage.keep();
+  change();
+  guide.reel = { to: gear().at, done: done, home: true, spent: 0 };
+}
 function rollTo(place, done, rate) {
   const state = gear();
   app.scene.wake();
   if (guide.jump || calm()) { guide.reel = null; state.at = place; if (done) done(); return; }
+  const home = Math.abs(place - state.at) > 1.01 && (rate === SEEK || (place < state.at && !(rate <= 2)));
+  if (rate === SEEK) rate = undefined;
+  if (home) { settleTo(() => { state.at = place; }, done); return; }
+  if (guide.reel && guide.reel.home) table.stage.settle(1);
   guide.reel = { to: place, done: done, rate: rate };
 }
 function runReel(dt) {
   const reel = guide.reel;
   if (!reel) return false;
   const state = gear();
+  if (reel.home) {
+    reel.spent += dt;
+    table.stage.settle(Math.min(1, reel.spent / HOMEWARD));
+    if (reel.spent >= HOMEWARD) { guide.reel = null; if (reel.done) reel.done(); }
+    return true;
+  }
   const left = reel.to - state.at;
-  const speed = (reel.rate || (left > 0 ? .78 * Math.max(1, left) : 1.5 * Math.max(1, -left))) * (state.pace ? state.pace(state.at) : 1);
+  const speed = (reel.rate || (left > 0 ? .78 * Math.min(2, Math.max(1, left)) : 1.5 * Math.max(1, -left))) * (state.pace ? state.pace(state.at) : 1);
   const from = state.at;
   if (left > 0) cueSounds(state, from, Math.min(reel.to, from + dt * speed));
   if (Math.abs(left) <= dt * speed) {
@@ -192,11 +221,6 @@ function keepCard() {
 function hold() { keepCard(); $('#talk').style.minHeight = ''; guide.busy = true; guide.paused = false; guide.replay = null; offer(); }
 function free(...buttons) { guide.busy = false; offer(...buttons); rest(); }
 const next = text => ({ text: text, act: () => toStep(beside(1)), next: true });
-function carryOn(seconds, text) {
-  if (guide.jump || calm()) { free(next(text)); return; }
-  hold();
-  later(seconds, () => { if (guide.step) toStep(beside(1)); });
-}
 
 function beside(by) {
   let index = guide.index + by;
@@ -217,7 +241,7 @@ function toStep(index, jump) {
   $('#talk').style.minHeight = $('#guide').style.minHeight = '';
   guide.room = 0;
   Object.assign(guide, { tweens: [], run: null, reel: null, busy: false, paused: false, ended: false, replay: null, jump: Boolean(jump), status: null, sortable: false, flag: null, unset: false, dims: [], labels: [], stress: null, watch: 0, mark: null, trace: null, bare: false });
-  Object.assign(table.state, { lift: null, held: null, leap: null });
+  tidy();
   $('#orders').hidden = $('#causes').hidden = true;
   if (app.scene.setParcels) app.scene.setParcels([]);
   app.scene.setFilm(null);
@@ -364,6 +388,7 @@ function makePins(jobs) {
   const box = $('#pins');
   for (const id in guide.pins) guide.pins[id].remove();
   guide.pins = {};
+  box.classList.toggle('crowd', jobs.length > 3);
   for (const job of jobs) {
     const pin = el('button', { class: 'pin', 'data-id': job.id,
       onpointerdown: event => { if (guide.sortable) { event.preventDefault(); carry(job.id, event); } },
@@ -463,8 +488,8 @@ function tagged(list) {
 function paintLabels(showing, settled) {
   if (guide.labels.length === 0) { all('.plate').forEach(node => node.remove()); return; }
   for (const item of guide.labels) {
-    const visible = (item.scene ? settled : showing) && (!item.when || item.when());
-    const back = guide.reel && guide.reel.to < gear().at;
+    const visible = (item.scene ? settled : showing) && !(guide.reel && guide.reel.home) && (!item.when || item.when());
+    const back = backing();
     const cue = item.cue && !back && (guide.busy || guide.step.open) ? item.cue() : null;
     const hot = Boolean(cue && cue.hot);
     if (item.glow) item.node.classList.toggle('hot', Boolean(visible && item.glow()));

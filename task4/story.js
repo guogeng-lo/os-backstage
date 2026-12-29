@@ -18,8 +18,8 @@ function streamStory() {
   let count = null;
   let far = { slots: 3, start: null, solved: null };
 
-  const scored = steps => steps.map((step, i) => {
-    const { lift, land, pick, turned, hold, stall } = gears().BEAT, before = steps[i - 1], cues = [];
+  const scored = (steps, timed) => steps.map((step, i) => {
+    const { lift, land, pick, turned, hold, stall } = gears().beats[timed ? 1 : 0], before = steps[i - 1], cues = [];
     if (step.kind === 'take') cues.push([pick, 'lift'], [hold, 'drop']);
     if (step.kind === 'give') cues.push([turned * .7, 'flip'], [hold, 'drop']);
     if (step.kind === 'wait') cues.push([stall, 'stop']);
@@ -31,7 +31,7 @@ function streamStory() {
   });
   function lay(steps, at, more) {
     table.bring('stream');
-    Object.assign(desk(), { ops: scored(steps), at: at, slots: SLOTS, total: TOTAL, net: FILM_NET, each: 1, known: 0, seen: 0, seconds: 16, times: 1, spots: [], peek: -1, pace: null, brief: false, hum: '', ghost: 1, knock: 0, pads: { E: 1, F: 1, D: 1, P: 1 } }, more);
+    Object.assign(desk(), { ops: scored(steps, !(more && more.net && !more.net.length)), at: at, slots: SLOTS, total: TOTAL, net: FILM_NET, each: 1, known: 0, seen: 0, seconds: 16, times: 1, spots: [], peek: -1, pace: null, brief: false, hum: '', swift: false, ghost: 1, knock: 0, pads: { E: 1, F: 1, D: 1, P: 1 } }, more);
     for (const name of ['ruler', 'marks']) fade(name, more && more[name] === 0 ? 0 : 1);
     for (const name of ['duel', 'cards']) if (!(more && more[name])) fade(name, 0); else desk()[name] = 1;
   }
@@ -56,11 +56,12 @@ function streamStory() {
     };
     go(0);
   }
-  const tempo = (quick = 2.2, event = 1) => at => {
+  const tempo = (quick = 1.6, event = 1) => at => {
     const ops = desk().ops, k = Math.floor(at + 1e-6), news = step => step && (step.play === 'wait' || step.link === 'cut' || step.link === 'full');
     const speed = i => (news(ops[i]) ? event : news(ops[i + 1]) ? Math.min(quick, event * 1.35) : quick);
     return speed(k - 1) + (speed(k) - speed(k - 1)) * smoothstep(Math.min(1, (at - k) / .4));
   };
+  const HALF = .47;
   let lit = [], dark = 0;
   function shine(names) {
     const on = Boolean(names) && names.length > 0;
@@ -100,12 +101,13 @@ function streamStory() {
   const refocus = index => { const button = all('#acts .choice')[index]; if (button && !button.disabled) button.focus({ preventScroll: true }); };
 
   const cramped = () => narrow() || short();
-  const plain = () => desk().duel < .05 && !(guide.reel && guide.reel.to < desk().at);
+  const plain = () => desk().duel < .05 && !backing();
   const timed = () => desk().net.length > 0;
   function netSay() {
     const f = now();
     if (f.cut) return ['斷線了', true];
-    if (f.blocked) return [timed() ? '沒有空位，在等' : '下載在等', true];
+    if (f.blocked && !timed() && f.count < desk().slots) return ['有空位了', false];
+    if (f.blocked) return [timed() ? '沒有空位，在等' : '下載在等空位', true];
     if (f.next === null) return [cramped() ? '下載完了' : '全部下載好了', false];
     return [desk().each > 1 ? (cramped() ? '1段要' : '下載1段要') + desk().each + '秒' : '下載', false];
   }
@@ -157,7 +159,7 @@ function streamStory() {
       this.told = 0;
       Object.assign(desk(), { spots: [second], peek: -1, seen: desk().ops.length });
       keepCard();
-      glide(second + .3, second + 1, .7, value => { desk().at = value; });
+      glide(second, second + 1, .9, value => { desk().at = value; });
       tell(...moment(second));
       const tip = $('.plate.tip');
       if (tip) { tip.setAttribute('aria-valuemax', desk().ops.length); tip.setAttribute('aria-valuenow', second + 1); tip.setAttribute('aria-valuetext', moment(second).join('，')); }
@@ -242,7 +244,7 @@ function streamStory() {
       const both = [{ choice: true, text: '下載一段' }, { choice: true, text: '播放一段' }, skip];
       level(['先讓影片轉圈圈', '下載一次放一段進去，播放一次拿走一段。中間只有3個位子。', ...both], ['換成讓下載停下來', '剛才下載一放好，播放就自己動了。它怎麼知道的？先記著。', ...both], ['轉圈圈了，3個位子都是空的', '沒有下一段可以播，播放只能等。下載一段看看。', ...both], ['空了，播放要等。滿了，下載要等', '第10段拿去播了，位子才讓給第10段。格子繞回來用，還是照號碼播，下一個是第10段。', { quiet: true, text: '再玩一次' }, { text: '要是不等呢？' }]);
       hold();
-      perform([{ hint: '跟著這一段影片走', act: meet(1), hold: .4 }, { to: .97, rate: .95 }, { act: meet(2), to: 1, rate: 1, hold: .75 }, { act: meet(3), to: 2, rate: .95, hold: .4 }, { to: 3, rate: 1.7, hold: .1 }], done);
+      perform([{ hint: '跟著這一段影片走', act: meet(1), hold: .4 }, { to: .97, rate: .95 }, { act: meet(2), to: 1, rate: 1, hold: .75 }, { act: meet(3), to: 2, rate: .95, hold: .4 }, { to: 3, rate: 1.35, hold: .1 }], done);
     },
     fresh(seen) {
       this.ops = START.slice();
@@ -307,8 +309,8 @@ function streamStory() {
       this.tried[op] = true;
       const stale = was.playing === 'wait' || was.blocked;
       lock(stale ? (op === 'put' ? '看看播放會不會自己動' : '看看下載會不會自己動') : '');
-      if (follows) perform([{ to: old + 1, rate: 1.4, hold: .4 }, { to: steps.length, rate: 1.05, hold: .4 }], done);
-      else perform([{ to: steps.length, rate: news ? 1.15 : first ? 1.2 : 1.7, hold: news ? .35 : 0 }], done);
+      if (follows) perform([{ to: old + 1, rate: 1.2, hold: .4 }, { to: steps.length, rate: 1.05, hold: .4 }], done);
+      else perform([{ to: steps.length, rate: news ? 1.15 : first ? 1.2 : 1.35, hold: news ? .35 : 0 }], done);
     }
   };
 
@@ -364,19 +366,19 @@ function streamStory() {
         free(this.secs(), next('換我決定什麼時候播'));
       };
       const tail = [
-        { hint: '存的播完了，第3段還在下載', to: 3.55, rate: .62, hold: 1.1 },
+        { hint: '存的播完了，第3段還在下載', to: 3.35, rate: .62, hold: 1.1 },
         { to: 3.94, rate: .62 },
         { hint: '這一秒下載好，下一秒才能播', to: 4, rate: .5, hold: 1.8 },
-        { hint: '後面還會不會轉圈？', act: () => { desk().pace = tempo(3.2, 1.7); }, to: run.end, rate: 1, hold: .3 },
+        { hint: '後面還會不會轉圈？', act: () => { desk().pace = tempo(1.8, 1.2); }, to: run.end, rate: 1, hold: .3 },
         { act: () => fade('times', 1, .5), hold: .6 }
       ];
-      const again = () => { hold(); desk().brief = true; desk().pace = null; perform([{ hint: '網路斷了，影片會馬上停嗎？', to: 3, rate: .9, hold: .5 }, { to: 3.14, rate: .7 }, ...tail], done); };
+      const again = () => { hold(); desk().brief = true; desk().pace = null; perform([{ hint: '網路斷了，影片會馬上停嗎？', to: 3, rate: .9, hold: .5 }, { to: 3.04, rate: .7 }, ...tail], done); };
       const answer = value => () => {
         halt = value;
         shine(null);
         hold();
         desk().brief = true;
-        perform([{ hint: value === false ? '猜對了，還有第2段可以播' : '沒有馬上停，還有第2段可以播', to: 3, rate: .7, hold: .6 }, { to: 3.14, rate: .7 }, ...tail], done);
+        perform([{ hint: value === false ? '猜對了，還有第2段可以播' : '沒有馬上停，還有第2段可以播', to: 3, rate: .7, hold: .6 }, { to: 3.04, rate: .7 }, ...tail], done);
       };
       const ask = () => {
         desk().brief = false;
@@ -389,7 +391,7 @@ function streamStory() {
       const rule = ['真的播一次，不過網路中間會斷線', '這裡一秒算一步：1秒播1段，網路通的時候1秒下載1段。影片一共' + TOTAL + '段。'];
       level([...rule, { text: '按下去就播' }], ['網路斷了，影片會馬上停嗎？', '看看中間還有什麼。', { choice: true, text: '會' }, { choice: true, text: '不會' }], ['途中轉圈2次，等了3秒，第14秒播完', '第一次等1秒，第二次等2秒，都是斷線後存的播完了。', this.secs(), { text: '換我決定什麼時候播' }]);
       tell(...rule);
-      free({ text: '按下去就播', act: () => { hold(); desk().brief = true; perform([{ hint: '先播到第一次斷線', to: 2.08, rate: 1, hold: .5 }], ask); } });
+      free({ text: '按下去就播', act: () => { hold(); desk().brief = true; perform([{ hint: '先播到第一次斷線', to: 2.04, rate: 1, hold: .5 }], ask); } });
     },
     walk() { ($('#acts .main') || all('#acts .choice')[1]).click(); }
   }, readable);
@@ -415,7 +417,7 @@ function streamStory() {
       hold();
       const full = desk().ops[this.saved - 1].link === 'full';
       watch(by > 1 ? '這幾秒有沒有下載到？' : '下載到了嗎？');
-      rollTo(this.saved, () => wait(full ? .5 : 0, () => this.ask()), by > 1 ? 1.8 : full ? .9 : 1.2);
+      rollTo(this.saved, () => wait(full ? .5 : 0, () => this.ask()), by > 1 ? 1.4 : full ? .9 : 1.2);
     },
     ask() {
       const slots = plan.slots(), steps = desk().ops.slice(0, this.saved), last = steps[steps.length - 1], cut = steps.filter(step => step.link === 'cut').length, lost = steps.filter(step => step.link === 'full').length;
@@ -437,7 +439,7 @@ function streamStory() {
       this.saved = clamp(Math.ceil(desk().at - 1e-6), 1, plan.latest);
       plan.chose(this.saved);
       const run = this.run(this.saved);
-      desk().ops = scored(run.steps);
+      desk().ops = scored(run.steps, true);
       this.play(run);
     },
     play(run) {
@@ -464,7 +466,7 @@ function streamStory() {
     beats: (run, step) => {
       const why = explainBuffer(run);
       if (!run.stalls || !why.lost.length) return [];
-      return [{ to: why.stall - .42, rate: 1, hold: .3 }, { hint: span(why.lost) + '少下載' + why.lost.length + '段，現在接不上', act: () => { step.stop = why; desk().spots = [why.lost[0] - 1, why.stall - 1]; app.scene.wake(); }, hold: 2.6 }, { act: () => { step.stop = null; }, hold: 0 }];
+      return [{ to: why.stall - 1 + HALF, rate: 1, hold: .3 }, { hint: span(why.lost) + '少下載' + why.lost.length + '段，現在接不上', act: () => { step.stop = why; desk().spots = [why.lost[0] - 1, why.stall - 1]; app.scene.wake(); }, hold: 2.6 }, { act: () => { step.stop = null; }, hold: 0 }];
     },
     plates: step => [
       { at: () => '@sec' + (step.stop ? step.stop.lost[0] - 1 : 0), text: () => (step.stop && step.stop.lost.length > 1 ? '從這裡開始，有' + step.stop.lost.length + '秒沒有下載到' : '這1秒沒有下載到'), look: 'hot', when: () => Boolean(step.stop) && plain() },
@@ -523,7 +525,7 @@ function streamStory() {
       this.pick = seconds;
       this.told = 0;
       this.tail = null;
-      Object.assign(desk(), { ops: scored(run.steps), known: RULER, seen: run.end, spots: [], peek: -1, pace: null });
+      Object.assign(desk(), { ops: scored(run.steps, true), known: RULER, seen: run.end, spots: [], peek: -1, pace: null });
       long(run.end);
       const texts = {
         3: ['先存3秒：差1段', '第' + why.stall + '秒要播第' + why.missing + '段，可是它這一秒還在下載，下一秒才能播。'],
@@ -540,16 +542,16 @@ function streamStory() {
         free(this.secs(), ...this.tabs(), next('等待跑去哪裡了？'));
       };
       if (!quick) level(...[3, 4, 5].map(n => [...texts[n], this.secs(), ...this.tabs(), { text: '等待跑去哪裡了？' }]));
-      if (quick || calm()) { desk().at = (seconds === 5 ? why.stall - 1 : moment) + .62; finish(); return; }
+      if (quick || calm()) { desk().at = (seconds === 5 ? why.stall - 1 : moment) + HALF; finish(); return; }
       hold();
       desk().spots = [moment];
       desk().at = moment;
-      if (seconds !== 5) { perform([{ hint: '第12秒，有沒有東西可以播？', hold: 1 }, { to: moment + .62, rate: .5, hold: 1 }], finish); return; }
+      if (seconds !== 5) { perform([{ hint: '第12秒，有沒有東西可以播？', hold: 1 }, { to: moment + HALF, rate: .5, hold: 1 }], finish); return; }
       perform([
         { hint: '第5秒，下載在做什麼？', hold: .9 },
-        { to: moment + .62, rate: .5 },
+        { to: moment + HALF, rate: .5 },
         { act: () => { this.told = 1; app.scene.wake(); }, hold: 2.2 },
-        { hint: '少下載那1段，後來怎麼了？', act: () => { this.told = 0; Object.assign(desk(), { spots: [4, why.stall - 1], at: why.stall - 1 }); }, to: why.stall - .38, rate: .5, hold: 1.6 }
+        { hint: '少下載那1段，後來怎麼了？', act: () => { this.told = 0; Object.assign(desk(), { spots: [4, why.stall - 1], at: why.stall - 1 }); }, to: why.stall - 1 + HALF, rate: .5, hold: 1.6 }
       ], finish);
     }
   });
@@ -696,7 +698,7 @@ function streamStory() {
       this.moves = FULL;
       const steps = cardsOf(FULL), run = () => {
         hold();
-        perform([{ hint: '看下載放到第幾段停下來', to: 9, rate: 2.2, hold: .1 }, { to: 12, rate: 3.4 }, { to: 15, rate: 4.4, hold: .2 }, { to: 16, rate: .85, hold: .6 }], () => {
+        perform([{ hint: '看下載放到第幾段停下來', to: 9, rate: 1.8, hold: .1 }, { to: 12, rate: 2.3 }, { to: 15, rate: 2.7, hold: .2 }, { to: 16, rate: .85, hold: .6 }], () => {
           this.stage = 'full';
           guide.replay = () => { rewinding('看下載放到第幾段停下來'); rollTo(TOUR.length, () => wait(.4, run), 6); };
           tell(...full);
@@ -713,7 +715,7 @@ function streamStory() {
       desk().ops = scored(cardsOf(this.moves));
       level(['有空位了，下載怎麼還不動？', '', { choice: true, text: '再等一下看看' }, { choice: true, text: '把牌交出去' }], ['位子早就空了，下載那邊還沒收到消息', '再等多久都一樣，要有人告訴它。', { text: '把牌交出去' }], [...this.lesson('d'), { quiet: true, text: '我自己按按看' }, { text: '要是換播放在等呢？' }]);
       hold();
-      perform([{ hint: '看看下載什麼時候才會動', to: 17, rate: 1.6, hold: .1 }, { to: 18, rate: .85, hold: .4 }], () => this.hang());
+      perform([{ hint: '看看下載什麼時候才會動', to: 17, rate: 1.3, hold: .1 }, { to: 18, rate: .85, hold: .4 }], () => this.hang());
     },
     hang() {
       this.stage = 'hang';
@@ -737,7 +739,7 @@ function streamStory() {
       hold();
       perform(this.wake(18), () => { this.played = this.moves; this.after(); });
     },
-    wake(at) { return [{ hint: '看看下載什麼時候才會動', to: at + 1, rate: .5, hold: 1.2 }, { to: at + 2, rate: 1.3, hold: .1 }, { to: at + 3, rate: 2.4, hold: .2 }]; },
+    wake(at) { return [{ hint: '看看下載什麼時候才會動', to: at + 1, rate: .5, hold: 1.2 }, { to: at + 2, rate: 1.3, hold: .1 }, { to: at + 3, rate: 1.7, hold: .2 }]; },
     lesson(who) { return [who === 'd' ? '播放一交出牌，下載就可以繼續了' : '下載一交出牌，播放就可以繼續了', '等的時候不用一直去問。真的電腦裡，被叫醒之後還要再排隊等CPU。']; },
     after() {
       this.stage = 'done';
@@ -791,7 +793,7 @@ function streamStory() {
         return;
       }
       lock();
-      perform([{ to: steps.length, rate: stops ? .9 : Math.min(3, 1.4 + this.twice[move] * .4), hold: stops ? .5 : 0 }], done);
+      perform([{ to: steps.length, rate: stops ? .9 : Math.min(2, 1.1 + this.twice[move] * .3), hold: stops ? .5 : 0 }], done);
     }
   };
 
@@ -805,10 +807,10 @@ function streamStory() {
       cardPlates();
       this.missed = false;
       if (guide.jump) { layCards(EMPTY + 'D'); this.after(); return; }
-      layCards(EMPTY, TOUR.length);
+      settleTo(() => layCards(EMPTY, TOUR.length));
       level([...ASK, { choice: true, text: '下載' }, { choice: true, text: '播放' }], [...OWN, { choice: true, text: '下載' }, { choice: true, text: '播放' }]);
       hold();
-      perform([{ hint: '這次讓播放先做', hold: .6 }, { to: EMPTY.length, rate: 1, hold: .5 }], () => this.ask());
+      perform([{ hint: '這次讓播放先做', hold: 1 }, { to: EMPTY.length, rate: 1, hold: .5 }], () => this.ask());
     },
     walk() { ($('#acts .main') || all('#acts .choice')[0]).click(); },
     ask() {
@@ -821,7 +823,7 @@ function streamStory() {
       hold();
       this.show(() => this.after());
     },
-    show(done) { perform([{ hint: '看看播放什麼時候才會動', to: 9, rate: 2.6, hold: .3 }, { to: 10, rate: .7, hold: 1 }, { to: 12, rate: 2, hold: .2 }], done); },
+    show(done) { perform([{ hint: '看看播放什麼時候才會動', to: 9, rate: 1.7, hold: .3 }, { to: 10, rate: .7, hold: 1 }, { to: 12, rate: 1.5, hold: .2 }], done); },
     after() {
       guide.replay = () => { rewinding('誰把它叫醒的？'); rollTo(7, () => wait(.5, () => { hold(); this.show(() => this.after()); }), 2.6); };
       tell(...SAME);
@@ -848,9 +850,9 @@ function streamStory() {
     tall: step => [step.card(play(LONG_CUT, far.slots, LEAD), LEAD)], other: step => ({ quiet: true, text: '換幾個位子', act: () => step.choose() }),
     beats: (run, step) => {
       const back = run.steps[11], first = run.steps.findIndex(one => one.play !== 'save');
-      const store = desk().at < first ? [{ hint: '先存' + first + '秒，看放得下幾段', act: () => { desk().pace = tempo(3, 1.7); }, to: first, rate: 1, hold: .5 }, { hint: '撐得過這5秒嗎？', act: () => { desk().pace = tempo(2.6, 1.5); } }] : [];
+      const store = desk().at < first ? [{ hint: '先存' + first + '秒，看放得下幾段', act: () => { desk().pace = tempo(1.8, 1.2); }, to: first, rate: 1, hold: .5 }, { hint: '撐得過這5秒嗎？', act: () => { desk().pace = tempo(1.8, 1.2); } }] : [];
       if (!back || back.link !== 'down') return store;
-      return [...store, { to: 11.5, rate: 1, hold: .2 }, { hint: '網路回來了，可是第' + back.got + '段還在下載', act: () => { step.stop = back; Object.assign(desk(), { spots: [11] }); app.scene.wake(); }, hold: 2.6 }, { act: () => { step.stop = null; }, hold: 0 }];
+      return [...store, { to: 11 + HALF, rate: 1, hold: .2 }, { hint: '網路回來了，可是第' + back.got + '段還在下載', act: () => { step.stop = back; Object.assign(desk(), { spots: [11] }); app.scene.wake(); }, hold: 2.6 }, { act: () => { step.stop = null; }, hold: 0 }];
     },
     plates: step => [{ at: '@out', text: () => (!step.stop || !Number.isInteger(step.stop.play) ? '存的早就播完了' : step.stop.count === 1 ? '先存的最後1段' : '這是先存的第' + step.stop.play + '段'), look: 'low', when: () => Boolean(step.stop) && plain() }]
   }), {
@@ -897,11 +899,12 @@ function streamStory() {
       const slots = far.slots, again = { quiet: true, text: '改先存幾秒', act: () => { this.picking = false; this.begin(); } }, other = { quiet: true, text: '換幾個位子', act: () => this.choose() };
       const straight = Object.assign(next('直接看6個和12個'), { quiet: true }), first = item => Object.assign(item, { quiet: false });
       const kept = explainWait(run), crowded = span(kept.full) + '有網路，可是' + slots + '個位子都滿了，沒地方放';
-      if (run.stalls === 0 && run.end === 16) return ['撐過去了，途中一次都沒有轉圈', '斷線時用了5段。網路剛恢復，第7段還沒下載好，所以還要多準備1段。這一題需要6段，換個下載速度就不一定。', this.secs(), again, next(slots === 12 ? '只給6個位子夠不夠？' : '給12個位子會更好嗎？')];
+      if (run.stalls === 0 && run.end === 16) return ['撐過去了，途中一次都沒有轉圈', '斷線時用了5段。網路剛恢復，第7段還沒下載好，所以還要多準備1段。想在第7秒開始播，又一路播完，這次就得先存6段。', this.secs(), again, next(slots === 12 ? '只給6個位子夠不夠？' : '給12個位子會更好嗎？')];
+      if (run.stalls === 0 && slots === 3) return ['原來3個位子也能不轉圈，只是要更晚開始播', '第' + (start + 1) + '秒才開始播，手上' + kept.had + '段剛好撐到新的下載好。前面' + span(kept.full) + '都沒地方放，後面又斷線，所以第' + run.end + '秒才播完，比先存' + kept.since + '秒晚' + (run.end - this.run(kept.since).end) + '秒。', this.secs(), first(again), other, straight];
       if (run.stalls === 0) return ['途中沒有轉圈，可是第' + run.end + '秒才播完', (kept.full.length ? crowded + '，後面又斷線。' : '第' + kept.cut[0] + '秒開始斷線。') + '你多等了' + kept.extra + '秒，手上還是' + kept.had + '段，比先存' + kept.since + '秒晚' + (run.end - this.run(kept.since).end) + '秒播完。', this.secs(), first(again), other, straight];
       const cut = run.steps.filter(step => step.link === 'cut').map(step => step.second), early = start < cut[0], from = early ? cut[0] : start + 1, hand = run.steps[from - 2].count, left = cut.filter(second => second >= from).length;
       const why = (kept.full.length ? crowded + '。' : '') + (early ? '斷線前' : '開始播的時候') + (kept.full.length ? '手上還是' : '手上有') + hand + '段，網路' + (early ? '' : '還') + '要斷' + left + '秒，' + (hand < left ? '不夠播。' : '剛好用完，可是網路剛恢復，新的還沒下載好。');
-      if (slots === 3 && early) return ['3個位子撐不過5秒，途中等了' + run.waited + '秒', why + (kept.full.length ? '' : hand === slots ? '3個位子已經放滿，再等也放不下更多。' : '晚一點開始播，能多存一點。'), this.secs(), again, first(other), straight];
+      if (slots === 3 && early) return ['3個位子先存' + start + '秒，途中等了' + run.waited + '秒', why + (kept.full.length ? '' : hand === slots ? '3個位子已經放滿，再等也放不下更多。' : '晚一點開始播，能多存一點。'), this.secs(), again, first(other), straight];
       return ['途中轉圈' + run.stalls + '次，等了' + run.waited + '秒', why + (early ? '晚一點開始播，能多存一點。' : ''), this.secs(), first(again), other, straight];
     },
     finish(run) {
@@ -941,7 +944,7 @@ function streamStory() {
       const runs = [6, 12].map(slots => play(LONG_CUT, slots, 6));
       pairUp(LONG_CUT, runs, ['6個位子', '12個位子'], {
         watch: '多6個位子，會不會更早播完？', slow: 7, next: '網路沒斷，只是很慢呢？',
-        card: ['多了6個位子，結果一模一樣', '都先存6秒，兩邊同一時間最多都只存' + most(runs[1]) + '段，6個位子就夠放。要是下載或播放的快慢不一樣，需要幾段也會變。']
+        card: ['多了6個位子，結果一模一樣', '都先存6秒，兩邊同一時間最多都只存' + most(runs[1]) + '段，6個位子就夠放，所以一樣第7秒開始播、第' + runs[1].end + '秒播完。下載或播放的快慢不一樣，需要幾段也會變。']
       });
     }
   };
@@ -960,7 +963,7 @@ function streamStory() {
       const done = () => {
         guide.replay = () => { this.unread(); rewinding('下載跟得上嗎？'); rollTo(0, () => wait(.4, go), 14); };
         this.tail = true;
-        Object.assign(desk(), { brief: false, hum: '', pace: null });
+        Object.assign(desk(), { brief: false, hum: '', swift: false, pace: null });
         tell(...asks);
         const answer = value => () => { faster = value; toStep(beside(1)); };
         free(this.secs(), { choice: true, text: '會', act: answer(true) }, { choice: true, text: '不會', act: answer(false) }, Object.assign(next('直接看'), { quiet: true, act: answer(null) }));
@@ -970,9 +973,10 @@ function streamStory() {
         Object.assign(desk(), { brief: true, pace: null });
         perform([
           { hint: '第1段要下載多久？', to: 1, rate: 1, hold: .2 },
-          { hint: '下載到一半的，還放在左邊', to: WAIT, rate: .85, hold: .4 },
-          { hint: '下載跟得上嗎？', to: 5, rate: 1.15, hold: .2 },
-          { act: () => { desk().hum = narrow() ? '播1秒，等1秒' : '播1秒，就要等1秒'; }, to: run.end, rate: 5.2, hold: .3 }
+          { hint: '下載到一半的，還放在左邊', to: 1 + HALF, rate: .85, hold: 1.3 },
+          { hint: '下載跟得上嗎？', to: WAIT, rate: .85, hold: .2 },
+          { to: 5, rate: 1.15, hold: .2 },
+          { hint: '後面都一樣，快轉看完', act: () => { Object.assign(desk(), { swift: true, hum: narrow() ? '播1秒，等1秒' : '播1秒，就要等1秒' }); }, to: run.end, rate: 4, hold: .3 }
         ], done);
       };
       if (guide.jump) { lay(run.steps, run.end, setup); done(); return; }
@@ -1049,7 +1053,7 @@ level([...asks, this.secs(), { choice: true, text: '會' }, { choice: true, text
   };
 
   const ON_SCREEN = ['下次影片轉圈圈，先看它在等什麼', '短暫斷線，先存好的可以撐一陣子。有網路卻沒地方放，多給位子才可能有用。下載一直跟不上，播放器也可以降低畫質，讓每一段更快下載完。'];
-  const BACKSTAGE = ['下載和播放各做各的，靠通知互相配合', '誰該等、什麼時候可以繼續，都要有人通知。這就是作業系統裡常見的同步問題。'];
+  const BACKSTAGE = ['下載和播放各做各的，靠通知互相配合', '誰該等、什麼時候可以繼續，都要有人通知。這是作業系統裡常見的同步問題。播放器要收網路的資料，也得請作業系統幫忙，這就是系統呼叫（System\u00a0Call）。'];
   const ending = {
     name: '回到影片', camera: 'screen', travel: 1.8, same: true,
     enter() {

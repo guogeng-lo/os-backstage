@@ -1,9 +1,9 @@
 /*! OS：幕後 | Copyright (c) 2026 guogeng-lo | 保留所有權利，見LICENSE.txt */
 const STATIONS = {
   cpu: { ask: ['三個工作同時開始，', '誰該先做？'], part: 'pumpFar', lean: 'leanCpu', at: 'cpuTop', hint: 'CPU，一次做一個' },
-  sync: { ask: ['明明加了兩次，', '為什麼結果只有1？'], part: 'ramFar', lean: 'leanSync', at: 'ramTop', hint: '共用的計數器 0' },
+  sync: { ask: ['明明加了兩次，', '為什麼結果只有1？'], part: ['pumpFar', 'ramFar'], lean: 'leanSync', at: 'ramTop', hint: '共用的計數器 0' },
   lock: {},
-  page: { ask: ['多給一格記憶體，', '反而可能更慢？'], part: 'ssdFar', lean: 'leanPage', pose: 'labPage', at: 'ssdTop', hint: '放不下的先搬到這裡' },
+  page: { ask: ['多給一格記憶體，', '反而可能更慢？'], part: ['ramFar', 'ssdFar'], lean: 'leanPage', pose: 'labPage', at: 'ramTop', hint: '放滿了，要搬走誰？' },
   stream: { ask: ['影片又在轉圈圈，', '電腦是壞了嗎？'], part: null, lean: 'leanFilm', at: 'screen', hint: '影片又停住了', film: true }
 };
 const ASK = ['同時開啟好幾個程式，', '電腦怎麼知道該先做哪一個？'];
@@ -104,7 +104,7 @@ function leaveGuide() {
   app.scene.setParcels([]);
   app.scene.setFilm(null);
   app.scene.hover(null);
-  Object.assign(table.state, { lift: null, held: null, leap: null });
+  tidy();
 }
 
 function goHome() {

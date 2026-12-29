@@ -98,7 +98,7 @@ function syncStory() {
     run() {
       lead('中間的數字最後是多少？', () => {
         glide(0, 1, 2, value => { counter().photos = { A: value, B: clamp(value * 1.08 - .08, 0, 1) }; });
-        later(2.1, () => rollTo(6, () => later(.9, () => this.ask()), 4.6));
+        later(2.1, () => rollTo(6, () => later(.9, () => this.ask()), 1.8));
       });
     },
     ask() {
@@ -251,7 +251,7 @@ function syncStory() {
         { text: '就是第' + look + '步', act: () => this.judge() }, { quiet: true, text: '直接看答案', act: () => { this.move(this.show.cause); this.judge(); } });
       app.scene.wake();
     },
-    move(place) { look = clamp(place, 1, 6); rollTo(look); this.look(); this.steer(); },
+    move(place) { look = clamp(place, 1, 6); rollTo(look, null, SEEK); this.look(); this.steer(); },
     touch(id) { if (!guide.busy && !this.found && id.startsWith('slot')) this.move(Number(id.slice(4)) + 1); },
     hover(id) { return Boolean(id && id.startsWith('slot') && !this.found); },
     judge() {
@@ -388,7 +388,7 @@ function syncStory() {
       this.open = false;
       const last = show.ops[5].who;
       tell('這次是2，怎麼點都一樣', (show.waits.length ? '你中間點了' + show.waits[0].who + '，可是鑰匙在' + other(show.waits[0].who) + '那裡，進不去。' : '') + last + '要等' + other(last) + '寫回去才能讀，讀到的一定是1。');
-      free({ quiet: true, text: '再試一次', act: () => this.begin({ key: 1 }) }, next('跟沒有鎖的比一比'));
+      free({ quiet: true, text: '再試一次', act: () => this.begin({ key: 1 }) }, next('跟沒有鑰匙的比一比'));
     }
   });
 
@@ -398,9 +398,9 @@ function syncStory() {
       const loose = rehearse('none', broken());
       const tight = rehearse('mutex', rehearse('mutex', locked).done ? locked : DEMO_LOCK);
       const last = tight.ops[5].who;
-      set(loose, 6, { rows: [loose, tight] });
+      settleTo(() => set(loose, 6, { rows: [loose, tight] }));
       label([{ at: '@lineA', text: '沒有鎖', look: 'head' }, { at: '@lineB', text: '有鎖', look: 'head' }, { at: '@sumA', text: '少算1', look: 'hot' }, { at: '@sumB', text: '正確' }, { at: '@hold', text: last + '在等鑰匙', look: last.toLowerCase() }]);
-      tell('兩邊都先拿同一把鎖，就不會互相覆蓋', '代價是' + last + '得等' + other(last) + '做完這三步。處理圖片不用鎖，還是可以各做各的。');
+      tell('這把鑰匙，在電腦裡叫做「鎖」', '兩邊都先拿同一把鎖，就不會互相覆蓋。代價是' + last + '得等' + other(last) + '做完這三步。處理圖片不用鎖，還是可以各做各的。');
       free(next('這些東西有名字嗎？'));
     }
   };
@@ -420,8 +420,8 @@ function syncStory() {
     enter() {
       set(rehearse('mutex', rehearse('mutex', locked).done ? locked : DEMO_LOCK), 6, { key: 1 });
       app.done.sync = true;
-      label([{ at: '@plate', text: '共用的資料' }, { at: '@key', text: 'Mutex', look: 'side beside' }]);
-      tell('讓大家照規則輪流碰同一份資料，就是程序同步', '這一站用的是互斥鎖（Mutex），拿著它做的三步叫臨界區間（Critical Section）。同步還有別的工具，管錯步驟一樣會出錯。');
+      label([{ at: '@plate', text: '共用的資料' }, { at: '@key', text: narrow() ? '鎖' : '互斥鎖', look: 'side beside' }]);
+      tell('該等的等，該做的做，叫做程序同步', '目的是不要互相干擾，用鎖輪流改只是其中一種做法。這種鎖叫互斥鎖（Mutex），拿著它做的三步叫臨界區間（Critical Section），少管一步一樣會出錯。');
       free({ quiet: true, text: '從頭再玩', act: () => { broke = []; fixed = []; locked = []; toStep(0); } }, { choice: true, text: '如果有兩把鑰匙呢？', act: () => openStation('lock') }, { text: '第3站：記憶體滿了怎麼辦？', act: () => openStation('page') });
     }
   };

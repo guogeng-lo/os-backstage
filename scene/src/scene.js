@@ -262,7 +262,7 @@ export async function createScene(canvas, A, options = {}) {
       DIM[key].value = (lit ? view.fill : outside) * lerp(1, lerp(.62, 1.05, own / Math.max(focus, 1e-4)), focus);
     }
     for (const key in rings) for (const mesh of rings[key]) {
-      const hovered = st.hover === key ? glow : 0;
+      const hovered = [].concat(st.hover).includes(key) ? glow : 0;
       const value = key.endsWith('Far') ? hovered : Math.max(view[key], hovered);
       mesh.material.opacity = value;
       mesh.visible = value > .01;
@@ -379,6 +379,7 @@ export async function createScene(canvas, A, options = {}) {
     cpu: () => local(B.CPU[1][0] + .02, B.CPU[0][1], B.CPU[1][2] - .08), cpuTop: () => local(cx, B.CPU[0][1], B.CPU[1][2] + .2),
     ram: () => local(B.RAM2[1][0] + .02, B.RAM2[0][1], B.RAM2[1][2] - .30), ramTop: () => local((B.RAM1[0][0] + B.RAM2[1][0]) / 2, B.RAM2[0][1], B.RAM2[1][2] + .05),
     ssd: () => local(B.SSD[1][0] + .02, B.SSD[0][1], B.SSD[1][2] - .08), ssdTop: () => local((B.SSD[0][0] + B.SSD[1][0]) / 2, B.SSD[0][1], B.SSD[1][2] + .05),
+    bridge: () => local((cx + B.RAM1[0][0]) / 2, B.CPU[0][1] - .1, cz - .12), below: () => local((B.SSD[0][0] + B.SSD[1][0]) / 2, B.SSD[0][1], B.SSD[0][2] - .34),
     pump: () => local(cx + .37, B.CPU[0][1] - .46, cz), pumpLow: () => local(cx - .26, B.CPU[0][1] - .46, cz + .26), ssdPart: () => local(B.SSD[0][0] + .06, B.SSD[0][1], B.SSD[0][2] + .05), ramPart: () => local(B.RAM2[1][0], B.RAM2[0][1], B.RAM2[0][2] + .3),
     screen: () => V(.08, .7, 4.75), wait: () => V(1.32, .7, 2.632), winA: () => V(-1.98, .7, 3.305), winB: () => V(2.14, .7, 3.305), winC: () => V(2.14, .7, 2.494), winD: () => V(-1.98, .7, 2.494), caseEdge: () => local(CW, 0, CH * .62)
   };
@@ -536,7 +537,7 @@ export async function createScene(canvas, A, options = {}) {
     tick, draw, resize, setRegion, go, anchor, pick,
     setWork(progress, status) { panel.set(progress, status); dirty = true; },
     pulse() { pulse = 1; dirty = true; },
-    setParcels, setFilm, stage, deskPoint(e) { return stage.point(aimAt(e)); }, showStage(on) { stageOn = on; dirty = true; },
+    setParcels, setFilm, showing: () => movie !== null, stage, deskPoint(e) { return stage.point(aimAt(e)); }, showStage(on) { stageOn = on; dirty = true; },
     setLayout(name) { if (shape === name) return; shape = name; stage.setLayout(name); upload(); dirty = true; },
     project(p) { probe.copy(p).project(camera); return { x: (probe.x + 1) / 2 * innerWidth, y: (1 - probe.y) / 2 * innerHeight }; },
     get ratio() { return ratio; },

@@ -136,7 +136,7 @@ export function createCounter(THREE, tools) {
         tiles[op.who].rotation.x = m < .5 ? Math.PI * m : Math.PI * (m - 1);
       }
       if (op.op === 'STORE') {
-        const fly = ease(e / .5), fall = clamp((e - .52) / .16), push = ease((e - .5) / .3);
+        const fly = ease(e / .5), fall = clamp((e - .52) / .16), push = ease((e - .5) / .42);
         wear(tiles.move, op.value, op.who);
         set(tiles.move, lerp(seat.u, middle.u, fly), lerp(seat.h + .3, middle.h + 2.4, fly) - fall * fall * 2.4, lerp(seat.v, middle.v, fly), lerp(SMALL, 1, fly));
         if (e <= .001) tiles.move.visible = false;
@@ -164,7 +164,7 @@ export function createCounter(THREE, tools) {
     if (duel > .01) for (const name of ['shared', 'A', 'B', 'gone']) tiles[name].scale.multiplyScalar(rest);
     const from = now.key || 'none', held = op && op.grab ? op.who : from, then = op ? state.frames[k + 1].key || 'none' : from;
     const early = t < .5, spin = early ? from : held, goal = early ? held : then;
-    const e = spin === goal ? 0 : early ? ease(t / .3) : ease((t - .8) / .2);
+    const e = spin === goal ? 0 : early ? ease(t / .3) : ease((t - .68) / .32);
     const make = now.gone ? 1 : op && op.lost ? ease((t - .3) / .25) : 0;
     const rest0 = [lerp(P.key.none[0], P.key.aside[0], make), lerp(P.key.none[1], P.key.aside[1], make)];
     const a = spin === 'none' ? rest0 : P.key[spin], b = goal === 'none' ? rest0 : P.key[goal];

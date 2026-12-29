@@ -96,7 +96,7 @@ function lockStory() {
       set(show, guide.jump ? 3 : 0, { shown: 0 });
       names();
       if (guide.jump) { this.done(); return; }
-      tell('A和B要把照片搬到對方的相簿', '搬的時候兩本都要鎖著，別人才不會看到少一張。那他要拿到幾把鑰匙才能搬？');
+      tell('A和B要把照片搬到對方的相簿', '這次我們替每本相簿各配一把鎖。搬的時候兩本都要鎖著，別人才不會看到少一張。那要拿到幾把鑰匙才能搬？');
       free({ text: '看A搬一次', act: () => lead('拿到幾把才能搬？', () => this.go(0)) });
     },
     go(done) {

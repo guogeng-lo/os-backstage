@@ -23,6 +23,7 @@ const PHOTO = { w: 6.2, d: 4.5 };
 const RUSH = .46;
 const REST = .8;
 const LAND = .6;
+const HOP = .36;
 
 const LAYOUTS = {
   wide: {
@@ -229,7 +230,7 @@ export function createStage(THREE, options) {
   }));
   let piles = [];
 
-  const state = { chip: 0, aside: 0, ruler: 0, photo: 0, photoGone: 0, done: 0, time: 0, plan: null, hand: null, order: [], rows: [], spread: 0, busy: 0, lift: null, held: null, leap: null, set: 'cpu', mat: 0, sink: 0, grip: null };
+  const state = { chip: 0, aside: 0, ruler: 0, photo: 0, photoGone: 0, done: 0, time: 0, flow: 1, back: null, plan: null, hand: null, order: [], rows: [], spread: 0, busy: 0, lift: null, held: null, leap: null, set: 'cpu', mat: 0, sink: 0, grip: null };
   const pages = createPages(THREE, { group, plate, solid, metal, paint, carve, shaded, decal, drawScenery, PICTURES, RoundedBoxGeometry, FLOOR, world: (u, h, v) => world(u, h, v) });
   const counter = createCounter(THREE, { group, plate, solid, metal, paint, carve, shaded, decal, makePhoto, RoundedBoxGeometry, FLOOR, PHOTO });
   const locks = createLocks(THREE, { group, plate, solid, metal, paint, carve, shaded, decal, makePhoto, RoundedBoxGeometry, FLOOR });
@@ -312,6 +313,33 @@ export function createStage(THREE, options) {
   }
   const HIDE = .0001;
 
+  let kept = null, gone = 0, undo = [];
+  function keep() {
+    kept = new Map();
+    gone = 0;
+    (function walk(node) {
+      if (!node.visible) return;
+      if (node.isMesh && !node.isInstancedMesh) kept.set(node, [node.position.clone(), node.quaternion.clone(), node.scale.clone()]);
+      node.children.forEach(walk);
+    })(gear().group);
+  }
+  function settle(e) { gone = e; if (e >= 1) kept = null; }
+  function goBack() {
+    const e = ease(gone);
+    gear().group.traverse(node => {
+      if (!node.isMesh || node.isInstancedMesh) return;
+      const was = kept.get(node);
+      if (was || node.visible) undo.push([node, node.position.clone(), node.quaternion.clone(), node.scale.clone(), node.visible]);
+      if (!was) { if (node.visible) node.scale.multiplyScalar(Math.max(.001, e)); return; }
+      if (!node.visible) { node.visible = e < .98; node.position.copy(was[0]); node.quaternion.copy(was[1]); node.scale.copy(was[2]).multiplyScalar(Math.max(.001, 1 - e)); return; }
+      const far = was[0].distanceTo(node.position);
+      node.position.lerpVectors(was[0], node.position, e);
+      node.position.y += Math.sin(Math.PI * e) * Math.min(1.2, far * .12);
+      node.quaternion.slerpQuaternions(was[1], node.quaternion, e);
+      node.scale.lerpVectors(was[2], node.scale, e);
+    });
+  }
+
   function refresh() {
     const cpu = state.set === 'cpu';
     const low = (1 - ease(state.mat)) * .7;
@@ -321,12 +349,15 @@ export function createStage(THREE, options) {
     cpuSet.visible = cpu;
     die.visible = cpu && (state.chip < 1 || state.mat > .001) && state.aside < .995;
     for (const name in gears) { gears[name].group.visible = state.set === name; gears[name].group.position.y = cpuSet.position.y; }
+    for (const [node, position, turn, size, seen] of undo.splice(0)) { node.position.copy(position); node.quaternion.copy(turn); node.scale.copy(size); node.visible = seen; }
     if (cpu) refreshCpu(); else gear().refresh();
+    if (kept && !cpu) goBack();
     sun.shadow.needsUpdate = true;
   }
   function refreshCpu() {
     const plan = state.plan;
     const time = state.time;
+    const rush = clamp(HOP * state.flow, RUSH, 1), land = clamp(HOP * state.flow, LAND, 1.6);
     const many = state.rows.length;
     const pad = { u: L.chip.u, h: top + BLOCK.h / 2, v: L.chip.v };
     placeChip(state.chip, ease(state.aside), (1 - ease(state.mat)) * .7 + ease(state.sink) * .6);
@@ -370,10 +401,13 @@ export function createStage(THREE, options) {
           else if (t < .3) put(pile.mesh, i, hop(from, pad, t / .3, 2));
           else if (t < .66) put(pile.mesh, i, pad);
           else put(pile.mesh, i, hop(pad, slot(i, 0, 1), (t - .66) / .34, 1.6));
-        } else if (s === undefined || time <= s - RUSH) put(pile.mesh, i, from);
-        else if (time < s) put(pile.mesh, i, hop(from, pad, (time - s + RUSH) / RUSH, 2));
+        } else if (state.back && s < state.back.time) {
+          const e = clamp(state.back.e * 1.4 - s / state.back.time * .4);
+          put(pile.mesh, i, hop(s < state.back.time - REST ? slot(s, 0, 1) : pad, from, e, 1.6));
+        } else if (s === undefined || time <= Math.max(0, s - rush)) put(pile.mesh, i, from);
+        else if (time < Math.max(s, rush)) put(pile.mesh, i, hop(from, pad, (time - Math.max(0, s - rush)) / rush, 2));
         else if (time < s + REST) put(pile.mesh, i, pad);
-        else put(pile.mesh, i, hop(pad, slot(s, 0, 1), (time - s - REST) / LAND, 1.6));
+        else put(pile.mesh, i, hop(pad, slot(s, 0, 1), (time - s - REST) / land, 1.6));
       }
       for (let row = 0; row < 3; row++) for (let i = 0; i < burst; i++) {
         if (row < many) put(pile.mesh, burst * (row + 1) + i, slot(state.rows[row].seconds[pile.job.id][i], row, many));
@@ -538,5 +572,5 @@ export function createStage(THREE, options) {
     }
     return out;
   }
-  return { vital, drawCard, scene, group, die, sun, state, counter, pages, locks, stream, gear, setJobs, setOrder, orderAt, setLayout, refresh, tick, anchor, frames, hit, point, secondAt, overChip, pathOf, pileOf, world, get piles() { return piles; }, get layout() { return L; }, BLOCK, ROW, FLOOR };
+  return { keep, settle, vital, drawCard, scene, group, die, sun, state, counter, pages, locks, stream, gear, setJobs, setOrder, orderAt, setLayout, refresh, tick, anchor, frames, hit, point, secondAt, overChip, pathOf, pileOf, world, get piles() { return piles; }, get layout() { return L; }, BLOCK, ROW, FLOOR };
 }

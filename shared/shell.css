@@ -621,6 +621,9 @@ body:not([data-mode=home]) #hero { opacity: 0; visibility: hidden; }
 }
 @media (max-width: 639px) { .short #steps { display: none; } }
 .narrow .pin:has(.extra) b { display: none; }
+:is(.narrow, .short) .crowd .pin { padding: .15em .2em; line-height: 1.25; justify-items: center; }
+:is(.narrow, .short) .crowd .pin b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+:is(.narrow, .short) .crowd .pin .mark { display: grid; grid-row: auto; width: 1.55em; height: 1.55em; padding: .22em; }
 .narrow #orders { padding: .7em .6em; }
 .narrow #orders:not(.few) { width: calc(100vw - 20px); }
 .narrow #orders:not(.few) div { grid-template-rows: repeat(10, auto); justify-content: center; gap: .1em .9em; }

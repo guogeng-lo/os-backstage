@@ -99,7 +99,7 @@ function cpuStory() {
       clear();
       Object.assign(table.state, { mat: 0, chip: 0, aside: 0, ruler: 0, photo: 0, photoGone: 0, done: 0 });
       tell('這是CPU，負責執行程式的指令');
-      carryOn(4.6, '拿到桌上看');
+      free(next('拿到桌上看'));
     }
   };
 
@@ -212,7 +212,7 @@ function cpuStory() {
       setTable(CPU_JOBS);
       table.state.plan = null;
       guide.flag = guess;
-      this.play = () => { guide.mark = null; guide.stress = null; guide.flag = guess; lead('解壓縮第幾秒才輪到？', () => table.play(first, [[2, 1.7], [21.5, 8.5], [27.5, 2.6], [30, 4]], () => {
+      this.play = () => { guide.mark = null; guide.stress = null; guide.flag = guess; lead('解壓縮第幾秒才輪到？', () => table.play(first, [[2, 1.7], [21.5, 6.5], [27.5, 2.6], [30, 4]], () => {
         const begin = first.start('P3');
         const off = Math.abs(begin - guess);
         guide.mark = { at: begin, text: '第' + begin + '秒開始' };
@@ -296,7 +296,7 @@ function cpuStory() {
     enter() {
       setTable(CPU_JOBS, order);
       table.state.plan = null;
-      const play = done => lead('照你的順序做，誰等得比較少？', () => table.play(mine(), [[1.5, 3], [30, 8.5]], () => later(.5, done)));
+      const play = done => lead('照你的順序做，誰等得比較少？', () => table.play(mine(), [[1.5, 3], [30, 6.5]], () => later(.5, done)));
       play(() => {
         if (!guide.jump) tries.push(mean(mine()));
         this.judge();
@@ -395,7 +395,7 @@ function cpuStory() {
       if (!best()) tags.push({ name: '短的先做', term: 'SJF', facts: waits(short) });
       lineUp(best() ? [first, mine()] : [first, mine(), short], tags);
       app.done.cpu = true;
-      tell('決定下一個換誰做，就叫CPU排程', '大的擋在前面，後面全部跟著等，叫護衛效應（Convoy Effect）。短的先做平均最少，可是影片會吃虧。');
+      tell('決定下一個換誰做，就叫CPU排程', '大的擋在前面，後面全部跟著等，叫護衛效應（Convoy Effect）。「短的先做」這裡先假設知道每個工作要花多久，真的電腦通常得靠估計。');
       free({ quiet: true, text: '自己改題目玩', act: () => takeToLab({ algo: 'FCFS', other: 'SJF' }) }, { choice: true, text: '延伸：短的一直來呢？', act: next('').act }, nextStation);
     }
   };
@@ -442,7 +442,7 @@ function cpuStory() {
       guide.stress = null;
       hold();
       watch('圖片第幾秒就能開始？');
-      table.back(() => table.play(turnPlan, [[turnPlan.row('P3').finish, 2.4], [30, 9]], () => {
+      table.back(() => table.play(turnPlan, [[turnPlan.row('P3').finish, 2.4], [30, 6.5]], () => {
         const begin = turnPlan.start('P2');
         guide.stress = 'P2';
         guide.replay = () => this.go(size);

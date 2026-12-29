@@ -40,6 +40,12 @@ function showScreen(time, stuck) {
   app.scene.setWork(progress, status);
 }
 
+function showPick(id, time) {
+  if (!app.scene) return;
+  const part = SCREEN_JOBS.map(job => (job.id === id ? Math.min(1, time / job.burst) : 0));
+  app.scene.setWork(part, SCREEN_JOBS.map((job, i) => (job.id !== id || time <= 0 ? 1 : part[i] >= 1 ? 2 : 0)));
+}
+
 function setMode(mode, station) {
   app.mode = mode;
   app.station = station || null;
@@ -299,7 +305,7 @@ function bind() {
   $('#brand').addEventListener('click', goHome);
   $('#to-lab').addEventListener('click', () => (app.mode !== 'lab' ? openLab(app.station) : app.back ? openStation(app.back, { back: true }) : openStation(app.station)));
   for (const button of all('button[data-lab]')) button.addEventListener('click', () => openLab(button.dataset.lab));
-  $('#prev').addEventListener('click', () => (guide.steps.length ? toStep(guide.index - 1, true) : goHome()));
+  $('#prev').addEventListener('click', () => (guide.steps.length ? toStep(beside(-1), true) : goHome()));
   $('#hurry').addEventListener('click', skipMotion);
   $('#again').addEventListener('click', pressAgain);
   bindAbout();
@@ -324,7 +330,7 @@ function bind() {
     if (event.key === 'Escape' && app.mode !== 'home') { goHome(); return; }
     if (app.mode === 'lab' && labs[app.station].key(event)) event.preventDefault();
     if (app.mode === 'guide' && guide.step && guide.step.touch && /^[ab]$/i.test(event.key)) guide.step.touch(event.key.toUpperCase());
-    if (app.mode === 'guide' && guide.steps.length && event.key === 'ArrowLeft') toStep(Math.max(0, guide.index - 1), true);
+    if (app.mode === 'guide' && guide.steps.length && event.key === 'ArrowLeft') toStep(Math.max(0, beside(-1)), true);
     if (app.mode === 'guide' && guide.steps.length && event.key === 'ArrowRight' && !guide.busy) { const main = $('#acts .main'); if (main) main.click(); }
   });
   addEventListener('popstate', comeBack);

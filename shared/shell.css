@@ -195,6 +195,8 @@ body:not([data-mode=home]) #hero { opacity: 0; visibility: hidden; }
 #tag b { font-size: 1.15em; margin-right: .5em; }
 #wait { position: fixed; left: 0; top: 0; z-index: 1; translate: -100% -50%; background: #14161a; color: #fff; font-weight: 600; border-radius: 7px; padding: .14em .7em; font-size: 1.12em; line-height: 1.5; opacity: 0; pointer-events: none; transition: opacity .3s; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #wait.on, #hint.on { opacity: 1; }
+.plate.flat { translate: -100% -50%; margin: 0; }
+.plate.flat::after { display: none; }
 #hint { position: fixed; left: 0; top: 0; z-index: 1; translate: -50% -130%; background: #14161a; color: #fff; font-weight: 600; border-radius: 6px; padding: .1em .65em; font-size: .95em; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .25s; font-variant-numeric: tabular-nums; }
 
 #pins > * { position: fixed; left: 0; top: 0; z-index: 2; visibility: hidden; opacity: 0; transition: opacity .25s; }
@@ -591,7 +593,7 @@ body:not([data-mode=home]) #hero { opacity: 0; visibility: hidden; }
 .narrow #acts button { font-size: 1.1em; padding: .6em .95em; }
 .narrow #acts .choice.tab { font-size: 1.02em; padding: .5em .62em; }
 .narrow #hurry { top: .9em; translate: 0 0; right: 8px; min-height: 42px; padding: 0 8px; }
-.narrow #wait { font-size: 12px; padding: 0 .55em; line-height: 1.45; border-radius: 5px; }
+.narrow #wait, .narrow .plate.flat { font-size: 12px; padding: 0 .55em; line-height: 1.45; border-radius: 5px; }
 .narrow .pin { grid-template-columns: auto; padding: .15em .4em; margin-top: -3.2em; font-size: 12.5px; text-align: center; }
 .narrow .pin .mark, .narrow .pin.sort::before { display: none; }
 .narrow .pin.sort { padding-right: .4em; }

@@ -33,5 +33,5 @@ void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
     job(c, p, dx, dy, uP.z, uS.z, vec2(485.0, 966.0), vec2(930.0, 44.0), 951.8, 0.872, vec2(482.0, 1028.0));
     diffuseColor.rgb = c * uDim; }`);
   };
-  return { material: m, set(p, s) { u.uP.value.fromArray(p); u.uS.value.fromArray(s); }, dim(v) { u.uDim.value = v; } };
+  return { material: m, set(p, s) { u.uP.value.fromArray(p); u.uS.value.fromArray(s); }, dim(v) { u.uDim.value = v; }, read: () => [u.uP.value.toArray(), u.uS.value.toArray()] };
 }

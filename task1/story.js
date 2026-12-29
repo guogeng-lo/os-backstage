@@ -22,6 +22,7 @@ function cpuStory() {
   const GOAL = 10;
   const tries = [];
   let guess = null;
+  let begun;
   let turnSize = 2;
   let turnPlan = planOf(simulateSchedule(CPU_JOBS, { algo: 'RR', quantum: 2 }));
 
@@ -70,31 +71,70 @@ function cpuStory() {
     return rows.length;
   }
 
+  const WAITS = { P1: 'waitA', P2: 'wait', P3: 'waitC' };
   const screen = {
-    name: '重播剛才', camera: 'screen', travel: 1.7, pick: ['board', 'cpu', 'ram', 'ssd'],
+    name: '先選一個', camera: 'screen', travel: 1.7, pick: ['board', 'cpu', 'ram', 'ssd'],
     enter() {
       const reset = () => { clear(); Object.assign(table.state, { mat: 0, chip: 0, aside: 0, ruler: 0, photo: 0, photoGone: 0, done: 0 }); };
       if (table.state.mat > 0) table.away(reset); else reset();
-      const corners = ['winA', 'winB', 'winC', 'winD'];
-      const frame = { kind: 'frame', grown: 0, points: () => [corners.map(name => app.scene.anchor(name))] };
-      guide.dims = [frame];
-      const show = time => { app.clock = time; guide.watch = time; showScreen(time, true); };
-      const ask = () => { tell('處理只要3秒的圖片，為什麼等了24秒？', '影片做完之前，它一直都還沒開始。'); guide.replay = () => this.play(); free(next('去問CPU')); };
-      if (guide.jump || calm()) { show(24); frame.grown = 1; ask(); return; }
-      this.play = () => {
-        hold();
-        watch('重播剛才的事，看中間那張圖片等了多久');
-        guide.watch = 0;
-        glide(app.clock, 0, .7, time => { app.clock = time; showScreen(time, true); }, { delay: 1 });
-        glide(0, 1, .4, value => { frame.grown = value; }, { delay: 1.8 });
-        glide(0, 24, 3.6, show, { delay: 2.2, curve: steady, done: () => later(1, ask) });
-      };
-      this.play();
+      this.frame = { kind: 'frame', grown: 0, points: () => [['winA', 'winB', 'winC', 'winD'].map(name => app.scene.anchor(name))] };
+      guide.dims = [this.frame];
+      if (guide.jump && begun !== undefined) { this.clock(24); this.frame.grown = 1; this.why(); return; }
+      begun = undefined;
+      this.ask();
+    },
+    walk() { ($('#acts .main') || all('#acts .choice')[1]).click(); },
+    clock(time) { app.clock = time; guide.watch = time; showScreen(time, true); },
+    ask() {
+      guide.replay = null;
+      guide.watch = 0;
+      this.frame.grown = 0;
+      label([]);
+      showPick(null, 0);
+      tell('三件事同時排進來，你會先做哪一件？', '這一題先規定，做完一件才換下一件。');
+      free(...CPU_JOBS.map(job => ({ choice: true, text: job.name + job.burst + '秒', act: () => this.go(job.id) })), { quiet: true, text: '直接看電腦怎麼排', act: () => { begun = null; this.compare(); } });
+    },
+    go(id) {
+      begun = id;
+      if (id === 'P1') { this.compare(); return; }
+      const job = CPU_JOBS.find(item => item.id === id);
+      let spent = 0;
+      hold();
+      guide.watch = 0;
+      this.frame.grown = 0;
+      watch('先做' + job.name + '，另外兩個在做什麼？');
+      label(CPU_JOBS.filter(item => item.id !== id).map(item => ({ at: WAITS[item.id], text: () => '等了' + Math.floor(spent) + '秒', look: 'flat', scene: true, when: () => spent >= 1 })));
+      showPick(id, 0);
+      glide(0, job.burst, 2.4, time => { spent = time; showPick(id, time); }, { delay: .9, curve: steady, done: () => {
+        playSound('drop');
+        later(calm() ? 0 : .7, () => {
+          guide.replay = () => this.go(id);
+          tell(job.name + job.burst + '秒就完成了', '這' + job.burst + '秒裡，另外兩個都在等。');
+          free({ text: '看電腦原本怎麼排', act: () => this.compare() });
+        });
+      } });
+    },
+    compare() {
+      hold();
+      label([]);
+      showPick(null, 0);
+      guide.watch = 0;
+      this.frame.grown = 0;
+      watch(begun === 'P1' ? '先做影片，看中間那張圖片要等多久' : '回到一開始，這次照電腦的順序');
+      if (calm()) { this.clock(24); this.frame.grown = 1; this.why(); return; }
+      glide(0, 1, .4, value => { this.frame.grown = value; }, { delay: 1.2 });
+      glide(0, 24, 3.6, time => this.clock(time), { delay: 1.6, curve: steady, done: () => later(1, () => this.why()) });
+    },
+    why() {
+      guide.replay = () => this.compare();
+      tell('處理只要3秒的圖片，為什麼等了24秒？', begun === 'P1' ? '影片先做24秒，這段時間另外兩個都得等。你和電腦原本排的一樣。' : '三個同時排進來，這次電腦照清單順序，先做影片。');
+      free(next(app.done.intro ? '把CPU拿到桌上看' : '去問CPU'));
     }
   };
 
   const chip = {
-    name: 'CPU', camera: 'cpu', travel: 2.4, pick: ['cpu'],
+    name: 'CPU', camera: 'cpu', travel: 2.4, pick: ['cpu'], same: true,
+    skip: () => Boolean(app.done.intro),
     enter() {
       clear();
       Object.assign(table.state, { mat: 0, chip: 0, aside: 0, ruler: 0, photo: 0, photoGone: 0, done: 0 });
@@ -104,7 +144,7 @@ function cpuStory() {
   };
 
   const photo = {
-    name: '一張圖片', camera: 'near', travel: 2.9,
+    name: '一張圖片', camera: 'near', travel: 2.3,
     enter() {
       const fresh = table.state.chip < 1;
       clear();
@@ -113,10 +153,10 @@ function cpuStory() {
       const explain = () => tell('先處理一張圖片就好，CPU要忙3秒', '點圖片，把這3秒拆成方塊。這裡的CPU只有一個核心，一次只做一個工作。拿出來只是示範，開著的電腦不能拔CPU。');
       if (!fresh || guide.jump) { table.state.photo = 1; table.set('chip', 1, .1); explain(); free(next('把3秒變成方塊')); return; }
       table.state.photo = 0;
-      table.set('chip', 1, 2.6);
+      table.set('chip', 1, 2.1);
       hold();
       watch('把CPU放到桌上講');
-      table.set('photo', 1, .6, { delay: 2.7, done: () => { playSound('drop'); later(.3, () => { explain(); free(next('把3秒變成方塊')); }); } });
+      table.set('photo', 1, .5, { delay: 2.15, done: () => { playSound('drop'); later(.3, () => { explain(); free(next('把3秒變成方塊')); }); } });
     },
     touch(id) { if (id === 'photo' && !guide.busy) $('#acts .main').click(); },
     hover: id => id === 'photo' && !guide.busy
@@ -283,7 +323,8 @@ function cpuStory() {
       table.back(() => {
         table.state.plan = null;
         guide.sortable = true;
-        tell('換你排，把平均17秒降到' + GOAL + '秒以內', '拖著方塊走，或點一下往前移。按下去才知道結果，可以一直試。');
+        const early = begun === 'P2' || begun === 'P3' ? '一開始你先做' + callName(begun) + '，這次三個都由你排。' : '';
+        tell('換你排，把平均17秒降到' + GOAL + '秒以內', early + '拖著方塊走，或點一下往前移' + (early ? '，可以一直試。' : '。按下去才知道結果，可以一直試。'));
         everyone.forEach((id, i) => { later(.25 + i * .16, () => { table.state.lift = id; }); later(.41 + i * .16, () => { if (table.state.lift === id) table.state.lift = null; }); });
         free(next('照這個順序做'));
       });

@@ -63,6 +63,13 @@ function simulateBuffer(setup) {
   return { steps: steps, stalls: stalls, waited: waited, end: steps.length, lost: steps.filter(step => step.link === 'full').length, finished: finished, reason: finished ? null : dead ? 'offline' : 'long' };
 }
 
+function explainWait(result) {
+  const first = result.steps.findIndex(step => step.play !== 'save'), before = first < 0 ? result.steps : result.steps.slice(0, first);
+  const had = before.length ? before[before.length - 1].count : 0, since = had ? before.findIndex(step => step.count === had) + 1 : 0, after = before.slice(since);
+  const when = link => after.filter(step => step.link === link).map(step => step.second);
+  return { had: had, since: since, extra: after.length, full: when('full'), cut: when('cut'), load: when('load'), rest: when('rest') };
+}
+
 function replayBuffer(ops, slots, total) {
   const tray = new Array(slots).fill(null);
   const steps = [];
@@ -179,4 +186,4 @@ function replayCards(moves, slots, total) {
   return { steps: steps };
 }
 
-if (typeof module !== 'undefined') module.exports = { BUFFER_LIMITS, checkBuffer, simulateBuffer, replayBuffer, explainBuffer, replayCards };
+if (typeof module !== 'undefined') module.exports = { BUFFER_LIMITS, checkBuffer, simulateBuffer, replayBuffer, explainBuffer, explainWait, replayCards };

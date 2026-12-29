@@ -497,6 +497,18 @@ check(5, '下載一半：全部下載好了還沒播，網路是沒事做，不�
 check(5, '下載一半：播完最後一段就停，沒有剩下的，也沒有多算一秒', '3段、3格、先存6秒（播完了、第幾秒、剩幾段、轉圈幾次）', [true, 9, 0, 0], (show => [show.finished, show.end, show.steps[show.end - 1].count, show.stalls])(buffer.simulateBuffer({ net: [1], total: 3, slots: 3, start: 6, each: 2 })));
 check(5, '下載一半：太久還播不完，算到上限就停，寫得出原因', '12段、每段5秒，跟同一題通1秒斷9秒', [[false, 'long', 40], [false, 'long', 40]], [[1], [1, 0, 0, 0, 0, 0, 0, 0, 0, 0]].map(net => (show => [show.finished, show.reason, show.end])(buffer.simulateBuffer({ net: net, total: 12, slots: 3, start: 1, each: 5 }))));
 check(5, '下載一半：還沒好的部分從來不會算進暫存區', fixtures.slow.length + '題隨機，每一秒：存的段數＝下載好的－播過的，出錯的題數', 0, fixtures.slow.filter(([net, total, slots, start, each]) => { let got = 0; return buffer.simulateBuffer({ net: bits(net), total: total, slots: slots, start: start, each: each }).steps.some(step => { if (step.link === 'down') got++; return step.count !== got - step.shown || (step.part[1] === 1) !== (step.link === 'down'); }); }).length);
+const late = setup => { const why = buffer.explainWait(buffer.simulateBuffer(Object.assign({ net: [1], total: 10, slots: 3 }, setup))); return [why.had, why.since, why.extra, why.full, why.cut, why.load, why.rest]; };
+const cutFive = [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1];
+for (const [name, setup, want] of [
+  ['有網路，可是滿了', { slots: 3, start: 6, net: cutFive }, [3, 3, 3, [4, 5, 6], [], [], []]],
+  ['還有空位，可是斷線', { slots: 12, start: 8, net: cutFive }, [6, 6, 2, [], [7, 8], [], []]],
+  ['位子剛好滿，可是那幾秒是斷線，不能說成滿了', { slots: 6, start: 9, net: cutFive }, [6, 6, 3, [], [7, 8, 9], [], []]],
+  ['先滿，後面才斷線，兩種都要說', { slots: 3, start: 9, net: cutFive }, [3, 3, 6, [4, 5, 6], [7, 8, 9], [], []]],
+  ['整部都下載好了', { slots: 5, total: 3, start: 6 }, [3, 3, 3, [], [], [], [4, 5, 6]]],
+  ['下一段還沒下載完', { slots: 5, each: 3, start: 5 }, [1, 3, 2, [], [], [4, 5], []]],
+  ['沒有多等', { slots: 6, start: 6, net: cutFive }, [6, 6, 0, [], [], [], []]],
+  ['一段都沒有下載到', { slots: 3, start: 2, net: [0] }, [0, 0, 2, [], [1, 2], [], []]]
+]) check(5, '多等的那幾秒：' + name, '存幾段、第幾秒存到、多等幾秒、滿了、斷線、還沒下載完、都下載好了', want, late(setup));
 check(5, '每段1秒，和原本沒有這個設定的時候一模一樣', '2000題隨機，不一樣的題數', 0, fixtures.films.filter(([net, total, slots, start], i) => JSON.stringify(buffer.simulateBuffer({ net: bits(net), total: total, slots: slots, start: start, each: 1 })) !== JSON.stringify(random[i])).length);
 check(5, '不合理的下載秒數會擋下來', '0秒、6秒、1.5秒', 3, refused([() => slow(3, 1, 0), () => slow(3, 1, 6), () => slow(3, 1, 1.5)]));
 mismatch = 0;

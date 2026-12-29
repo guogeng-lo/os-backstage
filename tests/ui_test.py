@@ -917,16 +917,17 @@ def test_home(browser):
     seen = page.run("""const list = []; app.clock = 8; for (let i = 0; i < 90; i++) { STEP(.33); list.push(app.clock); } return list""")
     check('螢幕上的進度用真的速度走，做完就停，不會倒退', all(b >= a for a, b in zip(seen, seen[1:])) and seen[-1] == 30 and abs(seen[10] - seen[0] - 3.3) < .2, seen[:12])
     wrong = []
-    for name, words, part in (('cpu', '誰該先做', 'pumpFar'), ('sync', '結果只有1', 'ramFar'), ('page', '反而可能更慢', 'ssdFar'), ('stream', '影片又在轉圈圈', None)):
+    for name, words, part in (('cpu', '誰該先做', 'pumpFar'), ('sync', '結果只有1', ['pumpFar', 'ramFar']), ('page', '反而可能更慢', ['ramFar', 'ssdFar']), ('stream', '影片又在轉圈圈', None)):
         page.run("document.querySelector('#stations [data-station=' + value + ']').dispatchEvent(new PointerEvent('pointerenter')); STEP(1.5)", name)
         state = page.run("return [document.querySelector('#ask').textContent, app.scene.debug.st.hover, app.camera]")
         hint = page.run("return document.querySelector('#hint').classList.contains('on') ? document.querySelector('#hint').textContent : ''")
-        if words not in state[0] or state[1] != part or not state[2].startswith('lean') or not hint or (part is None and state[2] != 'leanFilm'):
+        film = page.run('return app.scene.showing()')
+        if words not in state[0] or state[1] != part or not state[2].startswith('lean') or not hint or (part is None) != (state[2] == 'leanFilm') or (part is None) != film:
             wrong.append((name, state, hint))
         page.run("document.querySelector('#stations [data-station=' + value + ']').dispatchEvent(new PointerEvent('pointerleave')); STEP(1.5)", name)
         if '同時開啟好幾個程式' not in page.text('#ask') or page.run('return app.camera') != 'home':
             wrong.append((name, '沒有換回來'))
-    check('滑到每一站，問題會換掉、鏡頭會轉過去、寫出是什麼，離開就回來。前三站零件會亮，第4站是轉到螢幕', not wrong, wrong)
+    check('滑到每一站，問題會換掉、鏡頭會轉過去、寫出是什麼，離開就回來。會用到的零件一起亮，第4站是轉到螢幕、換成停住的影片', not wrong, wrong)
     page.close()
 
     page = Page(browser, 1280, 720, reduced_motion='reduce')
@@ -969,8 +970,9 @@ def test_guide(browser):
     check('第1站從螢幕開始：重播剛才，等到第24秒才問為什麼', half[1] and half[0].startswith('等了') and page.text('#wait') == '等了24秒' and '為什麼等了24秒' in said(page), (half, page.text('#wait'), said(page)))
     page.run("document.querySelector('#acts .main').click(); STEP(4);")
     check('介紹CPU，不說CPU只能做一件事', '執行程式的指令' in said(page) and '只能做一件' not in said(page), said(page))
-    check('介紹完不用再按一次，自己接到桌上', page.run("return guide.step.name === 'CPU' && document.querySelectorAll('#acts .main').length === 0"))
-    page.run("for (let i = 0; i < 30 && guide.step.name === 'CPU'; i++) STEP(.1);")
+    waits = page.run("STEP(12); return [guide.step.name, [...document.querySelectorAll('#acts button')].map(node => node.textContent)]")
+    check('介紹完停在這裡，等多久都不會自己換，按「拿到桌上看」才接到桌上', waits == ['CPU', ['拿到桌上看']], waits)
+    page.run("document.querySelector('#acts .main').click(); STEP(.1);")
     took = page.run('return SETTLE()')
     check('停下來之後才說這裡用一個核心的模型，也說了只是示範，開著的電腦不能拔', page.run('return guide.step.name') == '一張圖片' and all(word in said(page) for word in ('只有一個核心', '示範', '不能拔')), said(page))
     check('CPU移到桌上不超過4秒，之後主機裡那顆就不在了', took < 4 and page.run('return app.scene.stage.state.chip === 1 && app.scene.debug.G.CPU.visible === false'), took)
@@ -1245,7 +1247,7 @@ def test_sync(browser):
     page.run(MAIN)
     check('最後才說競爭情況（Race Condition），也說剛好得到2不代表沒問題', '競爭情況（Race Condition）' in said(page) and '執行緒' in said(page) and '剛好得到2，問題還是在' in said(page), said(page))
     page.run(MAIN)
-    check('最後說程序同步、Mutex、臨界區間，也說了鎖用錯還是會出錯', all(word in said(page) for word in ('程序同步', 'Mutex', '臨界區間（Critical Section）', '一樣會出錯', '還有別的工具')), said(page))
+    check('最後說程序同步、Mutex、臨界區間，也說了鎖用錯還是會出錯', all(word in said(page) for word in ('程序同步', 'Mutex', '臨界區間（Critical Section）', '一樣會出錯', '其中一種做法', '該等的等')), said(page))
     check('第2站最後可以直接接第3站', '第3站' in page.run("return document.querySelector('#acts .main').textContent"))
     page.run("goHome(); STEP(.8);")
     check('回首頁後，橘線會標在還沒看的那一站', page.run("const first = document.querySelector('#start').dataset.to; app.done.intro = true; openStation('sync'); STEP(1); goHome(); return [app.mode, first, document.querySelector('#stations .here').dataset.station]") == ['home', 'intro', 'cpu'])
@@ -1707,6 +1709,117 @@ def test_again(browser):
     check('暫停和重播在手機至少40像素高，沒有和跳過動畫或文字疊在一起', not small, small)
 
 
+SPEED = """window.SPOTS = () => { const s = table.stage, map = new Map(); if (!s.group.visible || table.state.mat < .5) return map; const T = app.scene.debug.THREE, v = new T.Vector3(), m = new T.Matrix4();
+  const add = (key, e, size) => { if (size < .3) return; const p = app.scene.project(v.set(e[12], e[13], e[14])); map.set(key, [p.x, p.y]); };
+  s.group.traverseVisible(node => { if (!node.isMesh || (node.parent && node.parent.isMesh)) return; node.updateWorldMatrix(true, false); const w = node.matrixWorld, own = Math.hypot(node.scale.x, node.scale.y, node.scale.z) / 1.7320508;
+    if (!node.isInstancedMesh) { add(String(node.id), w.elements, own); return; }
+    for (let k = 0; k < node.count; k++) { m.fromArray(node.instanceMatrix.array, k * 16); const e = m.elements, size = Math.hypot(e[0], e[1], e[2]); if (size > 1e-4) add(node.id + '#' + k, m.premultiply(w).elements, size); } });
+  return map; };
+window.FAST = []; window.LIVE = new Map(); window.OLD = null; window.CARD = '';
+window.PACE_ = () => { const now = app.scene.moving ? null : SPOTS(), card = document.querySelector('#guide').offsetHeight + app.station; window.TICKS = (window.TICKS || 0) + 1;
+  const drop = key => { const one = LIVE.get(key); LIVE.delete(key); if (one && one.far >= 100 && one.n > 1 && one.n / 30 < value.least) FAST.push([app.station, guide.step.name, Math.round(one.far), +(one.n / 30).toFixed(2), document.querySelector('#say').textContent]); if (one && one.far >= 100) window.COUNT = (window.COUNT || 0) + 1; };
+  if (!now || !OLD || card !== CARD) { LIVE.clear(); window.OLD = now; window.CARD = card; return; }
+  const moved = []; for (const [key, p] of now) { const o = OLD.get(key); if (o && Math.hypot(p[0] - o[0], p[1] - o[1]) > 1.2) moved.push([key, Math.hypot(p[0] - o[0], p[1] - o[1])]); }
+  const set = new Set(moved.map(item => item[0])); for (const [key, one] of [...LIVE]) if (!set.has(key) && ++one.still > 2) drop(key);
+  for (const [key, far] of moved) { const one = LIVE.get(key) || { far: 0, n: 0, still: 0 }; one.far += far; one.n += 1 + one.still; one.still = 0; LIVE.set(key, one); }
+  window.OLD = now; };
+window.STEP = seconds => { for (let i = 0; i < Math.ceil(seconds * 30); i++) { FAKE += 100 / 3; loop(FAKE); PACE_(); } }; window.SETTLE = () => { for (let i = 0; i < 2700 && (guide.busy || guide.tweens.length || app.scene.moving); i++) { FAKE += 100 / 3; loop(FAKE); PACE_(); } for (let i = 0; i < 6; i++) { FAKE += 100 / 3; loop(FAKE); PACE_(); } };"""
+
+
+def test_moves(browser):
+    fast, count = [], 0
+    for width, height in ((1280, 720), (390, 844)):
+        for station in ('intro', 'cpu', 'sync', 'lock', 'page', 'stream'):
+            page = Page(browser, width, height)
+            page.run(CLOCK)
+            page.run(SPEED, {'least': .16})
+            page.run('openStation(value); SETTLE();', station)
+            for turn in range(110):
+                if page.run(ENDED):
+                    break
+                page.run("toStep(guide.index + 1); SETTLE();" if page.run('return guide.step.name') == 'CPU排程' else PLAY, turn)
+            fast += [(width, *item) for item in page.run('return FAST')]
+            count += page.run('return window.COUNT || 0')
+            page.close()
+    check('主線從頭走到尾，沒有一樣東西快到像直接跳過去（桌機和手機，%d次移動）' % count, not fast and count > 500, fast)
+    page = Page(browser, 1280, 720)
+    page.run(CLOCK + TRUTH + DESK + REACH)
+    page.run("openStation('stream'); SETTLE(); BEGIN('換你來等'); guide.step.begin(); SETTLE();")
+    slow = []
+    for text, n in (('下載一段', 3), ('播放一段', 2)):
+        got = page.run("""const card = table.stage.stream.vital[value[1] - 1], at = () => { const p = app.scene.project(card.getWorldPosition(new app.scene.debug.THREE.Vector3())); return [p.x, p.y]; };
+          HIT(value[0]); let old = at(), frames = 0, far = 0; for (let i = 0; i < 90 && guide.busy; i++) { T1(); if (!card.visible) continue; const now = at(), d = Math.hypot(now[0] - old[0], now[1] - old[1]); if (d > 1) frames++; far += d; old = now; } SETTLE(); return [far, frames / 30]""", [text, n])
+        slow.append((text, round(got[0]), round(got[1], 2)))
+    check('第4站第2步自己按的時候，卡片飛過去至少0.33秒，眼睛跟得上', all(far > 90 and secs >= .33 for _, far, secs in slow), slow)
+    page.close()
+
+
+def stations_on_disk():
+    found = {}
+    for path in sorted(HERE.parent.glob('task*/index.html')):
+        found[path.parent.name[4:]] = re.search(r'id="to-lab" href="\.\./index\.html\?station=(\w+)"', path.read_text(encoding='utf-8')).group(1)
+    return found
+
+
+ENTRIES = {
+    'cpu': ('誰先執行', {'pumpFar'}, '重播剛才'),
+    'sync': ('少算', {'pumpFar', 'ramFar'}, '少了一張'),
+    'page': ('記憶體滿了', {'ramFar', 'ssdFar'}, '放不下'),
+    'stream': ('影片轉圈圈', {'pumpFar', 'ramFar'}, '又轉圈圈'),
+}
+
+
+def test_entries(browser):
+    disk = stations_on_disk()
+    check('要檢查的主站跟資料夾對得起來，一站都沒有漏', list(disk.values()) == list(ENTRIES), (disk, list(ENTRIES)))
+    wrong, moved, home = [], [], []
+    for width, height in ((1280, 720), (390, 844), (320, 568), (844, 390)):
+        page = Page(browser, width, height)
+        page.run(CLOCK)
+        begin = "openStation('intro'); SETTLE(); toStep(AT('換你來當')); SETTLE(); STEP(.3);"
+        page.run(begin)
+        plates = page.run("""return [...document.querySelectorAll('.plate')].map(node => { const box = node.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2, top = document.elementFromPoint(x, y);
+          return [node.textContent, node.dataset.to || '', node.tagName, node.classList.contains('on') && !node.classList.contains('aside'), top === node, box.left >= 0 && box.right <= innerWidth && box.bottom <= document.querySelector('#guide').getBoundingClientRect().top]; })""")
+        if len(plates) != len(disk):
+            wrong.append((width, height, '數量', [item[0] for item in plates]))
+        for number, name in disk.items():
+            words, parts, first = ENTRIES[name]
+            mine = [item for item in plates if item[0].startswith(number + ' ')]
+            if len(mine) != 1 or words not in mine[0][0] or mine[0][2] != 'BUTTON' or not all(mine[0][3:]):
+                wrong.append((width, height, number, name, mine))
+                continue
+            index = plates.index(mine[0])
+            for way in ('click', 'keyboard'):
+                page.run(begin)
+                lit = page.run("const node = document.querySelectorAll('.plate')[value]; node.focus(); STEP(.5); const seen = [].concat(app.scene.debug.st.hover); return [seen, document.querySelector('#note').textContent]", index)
+                if set(lit[0]) != parts or '照順序玩' in lit[1]:
+                    wrong.append((width, height, name, '亮起來的零件', lit))
+                if way == 'click':
+                    page.run("document.querySelectorAll('.plate')[value].click(); SETTLE();", index)
+                else:
+                    page.page.keyboard.press('Enter')
+                    page.run('SETTLE();')
+                got = page.run('return [app.mode, app.station, guide.step && guide.step.name, app.scene.debug.st.hover]')
+                if got[:2] != ['guide', name] or got[2] != first or got[3] is not None:
+                    moved.append((width, height, name, way, got))
+        if page.errors:
+            wrong.append((width, height, page.errors))
+        page.close()
+    page = Page(browser, 1280, 720)
+    page.run(CLOCK)
+    for number, name in disk.items():
+        page.run("goHome(); STEP(1); document.querySelector('#stations [data-station=\"' + value + '\"]').click(); SETTLE();", name)
+        got = page.run('return [app.station, guide.step && guide.step.name]')
+        page.run("goHome(); STEP(1); document.querySelector('#steps button[data-chapter=\"' + value + '\"]').click(); SETTLE();", number)
+        chapter = page.run('return [app.station, guide.step && guide.step.name]')
+        if got != [name, ENTRIES[name][2]] or chapter[0] != name:
+            home.append((number, name, got, chapter))
+    page.close()
+    check('導覽最後，每一個主站都有一個入口，寫的是那一站的問題，會用到的零件一起亮，4種畫面都看得到也點得到', not wrong, wrong)
+    check('導覽最後的入口用滑鼠和鍵盤都真的會走到那一站的第一步，亮的零件也收掉', not moved, moved)
+    check('首頁下面和上面的章節列，每一個主站也都走得到同一站', not home, home)
+
+
 def test_intro(browser):
     page = Page(browser, 1280, 720)
     page.run(CLOCK)
@@ -1734,8 +1847,7 @@ def test_intro(browser):
     page.run(MAIN)
     check('最後才說作業系統是程式不是零件，也說了System Call', all(word in said(page) for word in ('作業系統（OS）', '不是零件', '也要靠CPU', '系統呼叫（System Call）')), said(page))
     page.run(MAIN)
-    tags = page.run("return [...document.querySelectorAll('.plate.on')].map(node => node.textContent)")
-    check('導覽最後接到三站，零件上的問題可以直接點', len(tags) == 3 and '第1站' in page.text('#acts'), tags)
+    check('導覽最後的說明不會說每個零件各管一件事，橘色按鈕接第1站', '好幾個零件一起配合' in said(page) and '各有一個' not in said(page) and '第1站' in page.text('#acts'), said(page))
     page.run("goHome(); STEP(.5);")
     check('看完導覽，首頁按鈕換成第1站', page.text('#start') == '開始第1站' and not page.page.is_visible('#first'), page.text('#start'))
     page.run("openStation('intro'); SETTLE(); PRESS('SSD'); SETTLE(); toStep(AT('換你來當'), true); SETTLE(); [...document.querySelectorAll('.plate')].find(node => node.textContent.startsWith('3')).click(); SETTLE();")
@@ -2119,9 +2231,9 @@ window.RULES = [
   [/還有(\d+)個空位/, (g, n) => g.seats - g.count === n], [/暫存區還有(\d+)段/, (g, n) => g.count === n], [/還有(\d+)段沒播/, (g, n) => g.count === n], [/暫存區裡還有東西/, g => g.count > 0], [/暫存區裡還有空位/, g => g.count < g.seats],
   [/^空出來了$/, g => g.cells[1] === null], [/^第1段被蓋掉了$/, g => g.cells[0] === 4], [/^順序錯了$/, g => g.film === 3 && g.count === 0], [/^3個位子都還沒播，第4段又來了/, g => g.count === 3 && !g.begun && g.fly.includes(4)],
   /* 下載 */
-  [/^下載第(\d+)段$|第(\d+)段還在下載/, (g, a, b) => g.fly.includes(a || b)], [/^斷線了$/, g => g.cut], [/^下載在等$/, g => g.fly.length > 0], [/^沒有空位，在等$|^沒有空位，下載在等$|^下載只能等/, g => g.count === g.seats], [/^全部下載好了$|^下載完了$|段都下載好了/, g => !g.base.length],
+  [/^下載第(\d+)段$|第(\d+)段還在下載/, (g, a, b) => g.fly.includes(a || b)], [/^斷線了$/, g => g.cut], [/^下載在等空位$/, g => g.fly.length > 0 && g.count === g.seats], [/^沒有空位，在等$|^沒有空位，下載在等$|^下載只能等/, g => g.count === g.seats], [/^全部下載好了$|^下載完了$|段都下載好了/, g => !g.base.length],
   [/第(\d+)段沒地方放|第(\d+)段沒有地方放/, (g, a, b) => g.fly.includes(a || b) && g.count === g.seats], [/^等空位$/, g => g.count === g.seats], [/^等片段$/, g => g.count === 0], [/^這一秒下載好，下一秒才能播$/, g => g.spin && g.count === 1], [/沒有下一段可以播，播放只能等/, g => g.spin && g.count === 0],
-  [/^下載到一半的，還放在左邊$/, g => g.base.length === 1],
+  [/^下載到一半的，還放在左邊$/, g => g.base.length === 1], [/^有空位了$/, g => g.count < g.seats && g.fly.length > 0],
   /* 牌 */
   [/^拿到牌，就一定有地方放$/, g => g.D && g.count < g.seats], [/^空位牌又是(\d+)張/, (g, n) => g.E === n && g.F === 0],
   [/^看起來還有(\d+)個空格，空位牌卻只剩(\d+)張/, (g, a, b) => g.seats - g.count === a && g.E === b && g.D], [/^一開始有3個空位，所以先準備3張空位牌/, g => g.count === 0 && (g.E === 3 || g.E === null)], [/^可是空位牌還在播放手上/, g => g.P && g.count === 0 && g.E === 2],
@@ -2153,7 +2265,7 @@ window.TRUE_ = () => { LOOKED++;
   for (const item of guide.labels) { const on = item.node.classList.contains('on'), hid = on && item.node.classList.contains('aside'), old = item.node.hop || { hid: false, count: 0 }; if (on && !hid && old.hid) old.count++; if (!on) old.hid = false; else old.hid = hid; item.node.hop = old; if (old.count) { const key = step + '｜' + item.node.textContent.replace(/\d+/g, '#'); if (item.node.hopped !== old.count) { const seen = HOPS.get(key) || []; seen.push('走到' + table.stage.stream.state.at.toFixed(2) + '「' + item.node.textContent + '」'); HOPS.set(key, seen); item.node.hopped = old.count; } } } };
 window.PLAYED = () => { for (let i = 0; i < 4000 && (guide.busy || guide.tweens.length || guide.reel || app.scene.moving); i++) { T1(); TRUE_(); } for (let i = 0; i < 6; i++) { T1(); TRUE_(); } };"""
 GENERAL = """
-下面｜#個位子撐不過#秒，途中等了#秒
+下面｜#個位子先存#秒，途中等了#秒
 下面｜#個位子，先存幾秒再播？
 下面｜#塊等待會跑到哪裡？
 下面｜Bounded是有限的意思。位子有限，所以滿了要等，空了也要等。
@@ -2205,6 +2317,7 @@ GENERAL = """
 下面｜它手上沒有牌，不能放。讓播放做一段，看看會怎樣。
 下面｜少下載那#段，後來怎麼了？
 下面｜後面呢？
+下面｜後面都一樣，快轉看完
 下面｜後面還會不會轉圈？
 下面｜拿到牌才拿走第#段
 下面｜拿得到牌就做，拿不到就等，所以不會蓋掉，也不會拿到空的。做完把牌交出去，對方就可以繼續。
@@ -2221,7 +2334,7 @@ GENERAL = """
 下面｜播放要找的，是已經放好的影片。再選一次。
 下面｜斷線前手上有#段，網路要斷#秒，不夠播。#個位子已經放滿，再等也放不下更多。
 下面｜斷線前手上有#段，網路要斷#秒，不夠播。晚一點開始播，能多存一點。
-下面｜斷線時用了#段。網路剛恢復，第#段還沒下載好，所以還要多準備#段。這一題需要#段，換個下載速度就不一定。
+下面｜斷線時用了#段。網路剛恢復，第#段還沒下載好，所以還要多準備#段。想在第#秒開始播，又一路播完，這次就得先存#段。
 下面｜每播一段就要等一段。換成#個位子，會不會比較順？
 下面｜牌拿光了還想做，會怎麼樣？
 下面｜牌會怎麼走？
@@ -2274,7 +2387,7 @@ GENERAL = """
 下面｜這裡沒有另外加鎖（Mutex）
 下面｜還沒播的第#段不見了，播成#、#、#
 下面｜那先等#秒的那一次呢？把這#塊都搬到最前面看看。
-下面｜都先存#秒，兩邊同一時間最多都只存#段，#個位子就夠放。要是下載或播放的快慢不一樣，需要幾段也會變。
+下面｜都先存#秒，兩邊同一時間最多都只存#段，#個位子就夠放，所以一樣第#秒開始播、第#秒播完。下載或播放的快慢不一樣，需要幾段也會變。
 下面｜都沒有人來拿走的話，可以連續放幾段？
 下面｜開始前等#秒，途中等#秒，一共#秒
 下面｜開始播之前等的也要算。
@@ -2544,7 +2657,7 @@ def test_stream_rest(browser):
         want = page.run('const run = simulateBuffer({ net: LONG_CUT, total: 10, slots: value, start: 6 }); return [run.stalls, run.waited, run.end, run.steps.map(step => step.play)]', slots)
         look = page.run("return [TANK().ops.map(step => step.play), TANK().slots, GEO().seats, [...document.querySelectorAll('#acts button')].map(node => node.textContent)]")
         plain[slots] = [said(page), want[:3], look[0] == want[3] and look[1] == slots and look[2] == slots, look[3]]
-    check('選好位子就先存6秒播給他看：3個撐不過、6個和12個都撐過去，跟演算法一樣', all(item[2] for item in plain.values()) and '3個位子撐不過5秒，途中等了%d秒' % plain[3][1][1] in plain[3][0] and '3個位子都滿了，沒地方放' in plain[3][0] and '手上還是3段' in plain[3][0] and all(plain[n][1] == [0, 0, 16] and '一次都沒有轉圈' in plain[n][0] for n in (6, 12)), plain)
+    check('選好位子就先存6秒播給他看：3個撐不過、6個和12個都撐過去，跟演算法一樣', all(item[2] for item in plain.values()) and '3個位子先存6秒，途中等了%d秒' % plain[3][1][1] in plain[3][0] and '3個位子都滿了，沒地方放' in plain[3][0] and '手上還是3段' in plain[3][0] and all(plain[n][1] == [0, 0, 16] and '一次都沒有轉圈' in plain[n][0] for n in (6, 12)), plain)
     check('看完預設的結果，還是可以自己改先存幾秒、換幾個位子', all('改先存幾秒' in item[3] for item in plain.values()) and '換幾個位子' in plain[3][3], plain)
     wrong = []
     for slots, text in ((3, '3個就夠'), (6, '換成6個'), (12, '換成12個')):
@@ -2557,15 +2670,18 @@ def test_stream_rest(browser):
             page.run("HIT('現在開始播'); SETTLE();")
             told, look = said(page), page.run('return [TANK().ops.map(step => step.play), TANK().slots]')
             good = '一次都沒有轉圈' in told if want[1] == 0 and want[3] == 16 else '第%d秒才播完' % want[3] in told if want[1] == 0 else '等了%d秒' % want[2] in told
+            if (slots, start) == (3, 9):
+                late = told
             if not good or look != [want[4], slots]:
                 wrong.append((slots, start, told, want[:4], look))
     check('3種位子數×自己決定先存1到9秒，27種結果說的都和演算法一樣', not wrong, wrong)
-    back = page.run("""guide.step.choose(); SETTLE(); HIT('換成6個'); const held = []; let last = -1; for (let i = 0; i < 1500 && guide.busy; i++) { T1(); if (TANK().at > 11.4 && TANK().at < 11.6 && TANK().at === last) held.push([GEO(), PLATE(), document.querySelector('#say').textContent, TANK().spots.join()]); last = TANK().at; } SETTLE(); return [held.length / 30, held[20]]""")
+    check('3個位子先存9秒也沒有轉圈的時候，說清楚是更晚開始播換來的，也比較晚播完', '原來3個位子也能不轉圈，只是要更晚開始播' in late and '第10秒才開始' in late and '第19秒才播完' in late, late)
+    back = page.run("""guide.step.choose(); SETTLE(); HIT('換成6個'); const held = []; let last = -1; for (let i = 0; i < 1500 && guide.busy; i++) { T1(); if (TANK().at > 11.4 && TANK().at < 11.5 && TANK().at === last) held.push([GEO(), PLATE(), document.querySelector('#say').textContent, TANK().spots.join()]); last = TANK().at; } SETTLE(); return [held.length / 30, held[20]]""")
     check('網路回來的那一秒停下來2秒以上：網路通了、第7段還在下載，這時候播的是先存的最後1段', back[0] > 2 and not back[1][0]['cut'] and back[1][0]['base'] == [7] and back[1][0]['film'] == 6 and back[1][0]['count'] == 0 and '先存的最後1段' in back[1][1] and back[1][2] == '網路回來了，可是第7段還在下載' and back[1][3] == '11', back)
-    check('6個位子先存6秒剛好撐過去，說得出5段再加1段是怎麼來的，也說換一題不一定', all(word in said(page) for word in ('斷線時用了5段', '第7段還沒下載好', '還要多準備1段', '這一題需要6段', '換個下載速度就不一定')), said(page))
+    check('6個位子先存6秒剛好撐過去，說得出5段再加1段是怎麼來的，6段有說是要第7秒開始播才需要', all(word in said(page) for word in ('斷線時用了5段', '第7段還沒下載好', '還要多準備1段', '想在第7秒開始播，又一路播完，這次就得先存6段')) and '這一題需要' not in said(page), said(page))
     page.run(MAIN)
     rows = page.run('return TANK().rows.map(row => [row.steps.map(step => step.play).join(), Math.max(...row.steps.map(step => step.count))])')
-    check('多6個位子結果一模一樣，說得出最多只用到幾段，也說這個數字會跟著快慢變', '一模一樣' in said(page) and rows[0] == rows[1] and '同一時間最多都只存%d段' % rows[1][1] in said(page) and '快慢不一樣，需要幾段也會變' in said(page), (said(page), rows))
+    check('多6個位子結果一模一樣，說得出最多只用到幾段，也說這個數字會跟著快慢變', '一模一樣' in said(page) and '一樣第7秒開始播、第16秒播完' in said(page) and rows[0] == rows[1] and '同一時間最多都只存%d段' % rows[1][1] in said(page) and '快慢不一樣，需要幾段也會變' in said(page), (said(page), rows))
     page.run(MAIN)
     intro = [said(page), page.run('return PLATE()')]
     slow = page.run("HIT('播播看'); const cut = []; let half = null; for (let i = 0; i < 1500 && guide.busy; i++) { T1(); const g = GEO(); if (g.cut || PLATE().some(text => text.includes('斷')) || document.querySelector('#say').textContent.includes('斷')) cut.push(TANK().at); if (!half && TANK().at > .9) half = [g, PLATE(), TANK().ops[0].link, TANK().ops[0].part]; } SETTLE(); return [cut, half, TANK().ops.filter(step => step.link === 'cut').length]")
@@ -2657,7 +2773,7 @@ def test_scenes(browser):
 
     def load_waits():
         now = hands('下載一段', '下載一段', '下載一段')
-        return now['g']['count'] == 3 and now['g']['gate'] == [5] and '下載在等' in now['plates'] and now['off'] == ['下載在等'] and '第5段沒地方放' in now['say'], now
+        return now['g']['count'] == 3 and now['g']['gate'] == [5] and '下載在等空位' in now['plates'] and now['off'] == ['下載在等'] and '第5段沒地方放' in now['say'], now
 
     def cut():
         now = page.run("BEGIN('按下去就播'); return CLICKS('按下去就播')")
@@ -2731,7 +2847,7 @@ def test_scenes(browser):
         return got[0] and got[1] == '繼續' and got[3] > got[2] > 5 and len(got[4]) == 2, got
 
     def rewind():
-        got = page.run("""document.querySelector('#again').click(); const seen = []; for (let i = 0; i < 300 && guide.reel && guide.reel.to < TANK().at; i++) { T1(); seen.push([TANK().at, PLATE().length]); } const start = NOW(); SETTLE(); return [seen.every((item, i) => !i || item[0] <= seen[i - 1][0]), Math.max(...seen.slice(0, -1).map(item => item[1])), start.at, start.g.count, NOW().at]""")
+        got = page.run("""document.querySelector('#again').click(); for (let i = 0; i < 60 && !guide.reel; i++) T1(); const seen = []; for (let i = 0; i < 300 && guide.reel && guide.reel.home; i++) { T1(); seen.push([TANK().at, PLATE().length]); } const start = NOW(); SETTLE(); return [seen.every((item, i) => !i || item[0] <= seen[i - 1][0]), Math.max(...seen.slice(0, -1).map(item => item[1])), start.at, start.g.count, NOW().at]""")
         return got == [True, 0, 0, 0, 14], got
 
     def leave():
@@ -3518,8 +3634,8 @@ TESTS = {
         test_p0, test_lab, test_sync_lab, test_lock_lab, test_page_lab, test_stream_lab, test_edges, test_pages, test_readme,
     ],
     'SOFT': [
-        test_loading, test_about, test_home, test_answer, test_guide, test_sync, test_lock, test_watch, test_stale, test_cues, test_return, test_halfway,
-        test_phone, test_again, test_intro, test_page, test_stream, test_cards, test_tokens, test_stream_rest, test_causes, test_truth, test_scenes, test_steady, test_ruler, test_chapters, test_same, test_reason, test_measure,
+        test_loading, test_about, test_home, test_answer, test_guide, test_sync, test_lock, test_watch, test_moves, test_stale, test_cues, test_return, test_halfway,
+        test_phone, test_again, test_intro, test_entries, test_page, test_stream, test_cards, test_tokens, test_stream_rest, test_causes, test_truth, test_scenes, test_steady, test_ruler, test_chapters, test_same, test_reason, test_measure,
         test_leave, test_sound, test_header, test_calm, test_redraw, test_terms, test_framing, test_labels,
     ]
 }

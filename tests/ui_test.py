@@ -961,13 +961,63 @@ def test_home(browser):
     check('15種畫面大小：標題、按鈕、螢幕、鍵盤、滑鼠都完整露出來，看不到桌子下面', not cut, cut)
 
 
+def test_choose(browser):
+    WAIT = "[...document.querySelectorAll('#pins .plate.on, #wait.on')].map(node => node.textContent)"
+    wrong, soon, same = [], [], []
+    for width, height, quiet in ((1280, 720, False), (375, 667, False), (844, 390, False), (1280, 720, True)):
+        size = '%d×%d%s' % (width, height, '，減少動態' if quiet else '')
+        for order, (text, name, burst) in enumerate((('影片24秒', '影片', 24), ('圖片3秒', '圖片', 3), ('解壓縮3秒', '解壓縮', 3))):
+            page = Page(browser, width, height, **({'reduced_motion': 'reduce'} if quiet else {}))
+            page.run(CLOCK + "window.HIT = text => { const button = [...document.querySelectorAll('#acts button')].find(node => node.textContent.includes(text) && !node.disabled); if (!button) throw new Error('沒有「' + text + '」'); button.click(); };")
+            page.run("window.PRESSED = 0; document.addEventListener('click', () => PRESSED++, true); openStation('cpu'); STEP(.2);")
+            start = page.run("return [document.querySelector('#say').textContent, [...document.querySelectorAll('#acts button:not([disabled])')].map(node => node.textContent), app.scene.work(), PRESSED]")
+            if '你會先做哪一件' not in start[0] or start[1] != ['影片24秒', '圖片3秒', '解壓縮3秒', '直接看電腦怎麼排'] or start[2] != [[0, 0, 0], [1, 1, 1]] or start[3] != 0:
+                soon.append((size, start))
+            seen = page.run("HIT(value); const seen = []; for (let i = 0; i < 900 && guide.busy; i++) { STEP(.03); const now = app.scene.work(); seen.push([...now[0].map(n => Math.round(n * 100) / 100), ...now[1], " + WAIT + ".join()]); } SETTLE(); return seen.length ? seen : [[...app.scene.work()[0], ...app.scene.work()[1], '']]", text)
+            other = [i for i in range(3) if i != order]
+            moved = [any(row[i] > 0 for row in seen) for i in range(3)]
+            running = {i for row in seen for i in range(3) if row[3 + i] == 0}
+            end = page.run("return [document.querySelector('#say').textContent, document.querySelector('#note').textContent, app.scene.work(), [...document.querySelectorAll('#acts button')].map(node => node.textContent)]")
+            if not moved[order] or any(moved[i] for i in other) or (not quiet and running != {order}):
+                wrong.append((size, name, '螢幕上做的不是他選的', moved, sorted(running)))
+            if name == '影片':
+                if '為什麼等了24秒' not in end[0] or '影片先做24秒，這段時間另外兩個都得等。你和電腦原本排的一樣' not in end[1] or end[3] != ['去問CPU']:
+                    same.append((size, end))
+            else:
+                if end[0] != name + '3秒就完成了' or end[1] != '這3秒裡，另外兩個都在等。' or end[2][0] != [1 if i == order else 0 for i in range(3)] or end[3] != ['看電腦原本怎麼排']:
+                    wrong.append((size, name, end))
+                if not quiet and not any('等了3秒,等了3秒' == row[6] for row in seen):
+                    wrong.append((size, name, '沒有寫另外兩個等了幾秒', seen[-1]))
+                told = page.run("HIT('看電腦原本怎麼排'); const hint = document.querySelector('#say').textContent; SETTLE(); return [hint, document.querySelector('#say').textContent, document.querySelector('#note').textContent, app.scene.work()[0]]")
+                if (not quiet and '這次照電腦的順序' not in told[0]) or '為什麼等了24秒' not in told[1] or '電腦照清單順序，先做影片' not in told[2] or told[3] != [1, 0, 0]:
+                    wrong.append((size, name, '沒有接回原本的順序', told))
+            page.run("toStep(AT('換你排')); SETTLE();")
+            later = [page.run("return document.querySelector('#note').textContent"), page.run('return [guide.sortable, table.state.order.join()]')]
+            if ('一開始你先做' + name in later[0]) != (name != '影片') or later[1] != [True, 'P1,P2,P3']:
+                wrong.append((size, name, '後面排順序的時候', later))
+            page.run("toStep(0, true); SETTLE();")
+            back = page.run("return [document.querySelector('#say').textContent, document.querySelector('#again').hidden, app.scene.work()[0]]")
+            if '為什麼等了24秒' not in back[0] or back[2] != [1, 0, 0] or page.errors:
+                wrong.append((size, name, '退回來', back, page.errors))
+            page.close()
+    check('第1站一進去就可以選，不用先按別的，三件事的名稱和時間都寫在按鈕上，螢幕上三件都還在排隊', not soon, soon)
+    check('選哪一個，螢幕上就只有那一個在做，另外兩個真的停在0；選短的說完成了、另外兩個在等，再接回電腦原本的順序', not wrong, wrong)
+    check('選影片的人跟電腦原本排的一樣，直接接下去，不用再看一次', not same, same)
+    page = Page(browser, 1280, 720)
+    page.run(CLOCK)
+    got = page.run("""app.done.intro = true; openStation('cpu'); SETTLE(); const click = text => { const node = [...document.querySelectorAll('#acts button')].find(item => item.textContent === text); if (node) node.click(); return Boolean(node); };
+      click('圖片3秒'); STEP(.5); const twice = click('圖片3秒'); SETTLE(); click('看電腦原本怎麼排'); SETTLE(); const names = [document.querySelector('#count').textContent]; click('把CPU拿到桌上看'); const took = SETTLE(); names.push(guide.step.name, document.querySelector('#count').textContent); document.querySelector('#prev').click(); SETTLE(); names.push(guide.step.name); return [twice, took, names]""")
+    check('剛從認識主機過來的人不用再看一次CPU特寫，直接拿到桌上，3.5秒內講下一句；上一步也退得回選的那一步', got[0] is False and got[1] < 3.5 and got[2] == ['1／12', '一張圖片', '2／12', '先選一個'] and page.errors == [], got)
+    page.close()
+
+
 def test_guide(browser):
     page = Page(browser, 1280, 720)
     page.run(CLOCK)
-    page.run("openStation('cpu'); STEP(4.2);")
+    page.run("openStation('cpu'); SETTLE(); HIT('直接看電腦怎麼排'); STEP(4.2);")
     half = (page.text('#wait'), page.run("return document.querySelector('#wait').classList.contains('on')"))
     page.run('SETTLE()')
-    check('第1站從螢幕開始：重播剛才，等到第24秒才問為什麼', half[1] and half[0].startswith('等了') and page.text('#wait') == '等了24秒' and '為什麼等了24秒' in said(page), (half, page.text('#wait'), said(page)))
+    check('第1站從螢幕開始：直接看電腦怎麼排，等到第24秒才問為什麼，也說了同時到的照清單順序', half[1] and half[0].startswith('等了') and page.text('#wait') == '等了24秒' and '為什麼等了24秒' in said(page) and '三個同時排進來，這次電腦照清單順序，先做影片' in said(page), (half, page.text('#wait'), said(page)))
     page.run("document.querySelector('#acts .main').click(); STEP(4);")
     check('介紹CPU，不說CPU只能做一件事', '執行程式的指令' in said(page) and '只能做一件' not in said(page), said(page))
     waits = page.run("STEP(12); return [guide.step.name, [...document.querySelectorAll('#acts button')].map(node => node.textContent)]")
@@ -1361,7 +1411,7 @@ PLAY = """if (guide.sortable) reorder(['P2', 'P1', 'P3']); if (guide.unset) setF
 
 REPLAYS = {
     'intro': ['搬到記憶體', '交給CPU'],
-    'cpu': ['重播剛才', '一顆1秒', '先來先做', '平均', '比比看', '可能一直輪不到', '輪流做'],
+    'cpu': ['先選一個', '一顆1秒', '先來先做', '平均', '比比看', '可能一直輪不到', '輪流做'],
     'sync': ['少了一張', '加1有三步', '讓它少算一次', '不用鎖得到2', '鑰匙要管哪幾步', '三步都管'],
     'lock': ['兩把鑰匙', '讓他們卡住', '一直等', '四個辦法', '再卡一次看看'],
     'page': ['放不下', '用到才拿', '搬走誰', '兩種規則', '只改最後一個', '先看到後面', '多給一格', '畫一筆'],
@@ -1679,7 +1729,7 @@ def test_phone(browser):
         page = Page(browser, width, height, '?station=cpu')
         page.run(CLOCK)
         for name in page.run('return guide.steps.map(step => step.name)'):
-            if name in ('重播剛才', 'CPU'):
+            if name in ('先選一個', 'CPU'):
                 continue
             page.run('GO(value)', name)
             bad += page.run("""const size = innerWidth + 'x' + innerHeight, out = [], hit = (p, q) => Math.min(p.right, q.right) - Math.max(p.left, q.left) > 3 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 3;
@@ -1762,7 +1812,7 @@ def stations_on_disk():
 
 
 ENTRIES = {
-    'cpu': ('誰先執行', {'pumpFar'}, '重播剛才'),
+    'cpu': ('誰先執行', {'pumpFar'}, '先選一個'),
     'sync': ('少算', {'pumpFar', 'ramFar'}, '少了一張'),
     'page': ('記憶體滿了', {'ramFar', 'ssdFar'}, '放不下'),
     'stream': ('影片轉圈圈', {'pumpFar', 'ramFar'}, '又轉圈圈'),
@@ -3304,7 +3354,7 @@ def test_same(browser):
             for turn in range(90):
                 name = page.run('return guide.step.name')
                 looks[name] = page.run(LOOK)
-                if last and last != name and page.run('return guide.index - AT(value)', last) == 1 and last not in ('倒帶找原因', '重播剛才', 'CPU', '前面有人', '猜猜看', '換你排', '鑰匙要管哪幾步', '四個辦法', '輪流做'):
+                if last and last != name and page.run('return guide.index - AT(value)', last) == 1 and last not in ('倒帶找原因', '先選一個', 'CPU', '前面有人', '猜猜看', '換你排', '鑰匙要管哪幾步', '四個辦法', '輪流做'):
                     here = page.run('return guide.index')
                     page.run("document.querySelector('#prev').click(); SETTLE();")
                     if page.run(LOOK) != looks[last]:
@@ -3613,7 +3663,7 @@ def test_framing(browser):
         page.run(CLOCK)
         for station in ('cpu', 'sync', 'lock', 'page', 'stream'):
             page.run('openStation(value); SETTLE();', station)
-            for name in page.run("return guide.steps.filter(step => !['重播剛才', 'CPU', '一張圖片', '一顆1秒'].includes(step.name) && !(step.skip && step.skip())).map(step => step.name)"):
+            for name in page.run("return guide.steps.filter(step => !['先選一個', 'CPU', '一張圖片', '一顆1秒'].includes(step.name) && !(step.skip && step.skip())).map(step => step.name)"):
                 page.run('GO(value)', name)
                 cut += page.run(EDGES, name)
                 if name in ('猜猜看', '會提早做完嗎', '誰等更久', '倒帶找原因', '鑰匙要管哪幾步', '搬走誰', '先看到後面', '多給一格'):
@@ -3705,7 +3755,7 @@ TESTS = {
         test_p0, test_lab, test_sync_lab, test_lock_lab, test_page_lab, test_stream_lab, test_edges, test_pages, test_readme,
     ],
     'SOFT': [
-        test_loading, test_about, test_home, test_answer, test_guide, test_sync, test_lock, test_watch, test_moves, test_stale, test_cues, test_return, test_halfway,
+        test_loading, test_about, test_home, test_answer, test_choose, test_guide, test_sync, test_lock, test_watch, test_moves, test_stale, test_cues, test_return, test_halfway,
         test_phone, test_again, test_intro, test_entries, test_page, test_stream, test_turn, test_cards, test_tokens, test_stream_rest, test_causes, test_truth, test_scenes, test_steady, test_ruler, test_chapters, test_same, test_reason, test_measure,
         test_leave, test_sound, test_header, test_calm, test_redraw, test_terms, test_framing, test_labels,
     ]

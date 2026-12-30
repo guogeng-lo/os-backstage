@@ -2,7 +2,7 @@
 const bitsOf = text => [...text].map(Number);
 const BUFFER_EXAMPLES = [
   { name: '按下去就播', ask: '按下去就播，途中會轉圈幾次？', net: '11011111100110', total: 10, slots: 3, start: 1 },
-  { name: '多存1秒', ask: '先存5秒，會比先存4秒更順嗎？', net: '11011111100110', total: 10, slots: 3, start: 5, other: { slots: 3, start: 4 } },
+  { name: '多存1秒', ask: '先等5秒，會比先等4秒更順嗎？', net: '11011111100110', total: 10, slots: 3, start: 5, other: { slots: 3, start: 4 } },
   { name: '一次斷5秒', ask: '3個位子和6個位子，哪一個撐得過去？', net: '111111000001111', total: 10, slots: 3, start: 3, other: { slots: 6, start: 6 } },
   { name: '網路很慢', ask: '1段要下載2秒，12個位子會比3個位子順嗎？', net: '1', each: 2, total: 10, slots: 3, start: 2, other: { slots: 12, start: 2 } },
   { name: '一下通一下斷', ask: '通1秒就斷1秒，12個位子會比3個位子順嗎？', net: '10', total: 10, slots: 3, start: 1, other: { slots: 12, start: 1 } },
@@ -45,10 +45,10 @@ function mountBuffer(root) {
   const bits = el('div', { class: 'bits', role: 'group', 'aria-label': '每一秒網路通不通，點一下就換' });
   const all01 = bit => change(() => { state.net = state.net.map(() => bit); });
   const slots = number('暫存區幾個位子', 'slots', 1, BUFFER_LIMITS.slots);
-  const start = number('先存幾秒再播', 'start', 1, BUFFER_LIMITS.start);
+  const start = number('先等幾秒再播', 'start', 1, BUFFER_LIMITS.start);
   const versus = el('button', { class: 'small', onclick: () => change(() => { state.other = state.other ? null : { slots: state.slots < BUFFER_LIMITS.slots ? Math.min(BUFFER_LIMITS.slots, state.slots * 2) : 3, start: state.start }; }) });
   const second = (label, name, high) => stepper(label, () => (state.other ? state.other[name] : 1), value => change(() => { state.other[name] = value; }), 1, high);
-  const otherSlots = second('另一組幾個位子', 'slots', BUFFER_LIMITS.slots), otherStart = second('另一組先存幾秒', 'start', BUFFER_LIMITS.start);
+  const otherSlots = second('另一組幾個位子', 'slots', BUFFER_LIMITS.slots), otherStart = second('另一組先等幾秒', 'start', BUFFER_LIMITS.start);
   const swap = el('button', { class: 'small', onclick: () => change(() => { const { slots, start } = state; Object.assign(state, state.other, { other: { slots: slots, start: start } }); }) }, '兩組對調');
   const pair = el('div', { class: 'second' }, otherSlots.node, otherStart.node);
   const bench = el('div', { class: 'bench' },
@@ -67,7 +67,7 @@ function mountBuffer(root) {
 
   const run = item => simulateBuffer({ net: state.net, each: state.each, total: state.total, slots: item.slots, start: item.start });
   const last = () => Math.max(main.end, side ? side.end : 0);
-  const called = item => item.slots + '個位子，先存' + item.start + '秒';
+  const called = item => item.slots + '個位子，先等' + item.start + '秒';
 
   function load(setup) {
     Object.assign(state, { example: -1, each: 1, other: null, curve: false }, setup);
@@ -116,7 +116,7 @@ function mountBuffer(root) {
       el('tbody', {}, ROWS.map(([key, name, term]) => el('tr', {}, el('th', { scope: 'row' }, name, term ? el('small', {}, term) : null), Array.from({ length: count }, (_, i) => { const cell = el('td'); if (cells[i]) cells[i][key] = cell; else cell.className = 'none'; return cell; })))))));
     return { node: node, scroll: node.lastChild, cells: cells, facts: facts, spots: spots, item: item };
   }
-  const LOOK = { net: step => (step.bit ? ['通', 'on'] : ['斷', 'off']), got: step => (step.link === 'down' ? [String(step.got), ''] : step.link === 'load' ? [step.next + '…', 'soft'] : step.link === 'full' ? ['滿', 'full'] : step.link === 'rest' ? ['好了', 'soft'] : ['', '']), play: step => (step.play === 'save' ? ['先存', 'soft'] : step.play === 'wait' ? ['在等', 'no'] : [String(step.play), 'yes']), full: step => [String(step.count), 'fill'], empty: (step, item) => [String(item.slots - step.count), ''] };
+  const LOOK = { net: step => (step.bit ? ['通', 'on'] : ['斷', 'off']), got: step => (step.link === 'down' ? [String(step.got), ''] : step.link === 'load' ? [step.next + '…', 'soft'] : step.link === 'full' ? ['滿', 'full'] : step.link === 'rest' ? ['好了', 'soft'] : ['', '']), play: step => (step.play === 'save' ? ['先等', 'soft'] : step.play === 'wait' ? ['在等', 'no'] : [String(step.play), 'yes']), full: step => [String(step.count), 'fill'], empty: (step, item) => [String(item.slots - step.count), ''] };
   function paintTable(grid, result) {
     const item = grid.item, done = Math.min(state.at, result.end), fork = side ? firstFork() : -1;
     grid.cells.forEach((column, i) => {
@@ -206,7 +206,7 @@ function mountBuffer(root) {
     const list = Array.from({ length: BUFFER_LIMITS.slots }, (_, i) => ({ slots: i + 1, now: run({ slots: i + 1, start: state.start }), way: leastStart(state.net, state.total, i + 1, state.each) }));
     const soon = Math.min(...list.filter(item => item.way).map(item => item.way.end)), best = list.find(item => item.way && item.way.end === soon);
     const row = (name, value) => el('tr', {}, el('th', { scope: 'row' }, name), list.map(item => el('td', { class: item.slots === state.slots ? 'now' : '' }, value(item))));
-    curveBox.replaceChildren(el('p', { class: 'chart-name' }, el('b', {}, '1到12個位子，各會怎樣'), el('small', {}, best ? '途中都不轉圈，又最早播完：' + best.slots + '個位子，先存' + best.way.start + '秒' : '這段網路，不管幾個位子都沒辦法不轉圈')), el('div', { class: 'scroll frames', tabindex: 0, role: 'group', 'aria-label': '每種位子數的結果' }, el('table', { class: 'each' }, el('thead', {}, el('tr', {}, el('th', { scope: 'row' }, '幾個位子'), list.map(item => el('th', { scope: 'col', class: item.slots === state.slots ? 'now' : '' }, el('button', { 'aria-label': '換成' + item.slots + '個位子', onclick: () => change(() => { state.slots = item.slots; }) }, String(item.slots)))))), el('tbody', {}, row('先存' + state.start + '秒，轉圈幾次', item => (item.now.finished ? String(item.now.stalls) : '沒播完')), row('至少先存幾秒才不轉圈', item => (item.way ? String(item.way.start) : '不行')), row('那樣第幾秒播完', item => (item.way ? String(item.way.end) : ''))))));
+    curveBox.replaceChildren(el('p', { class: 'chart-name' }, el('b', {}, '1到12個位子，各會怎樣'), el('small', {}, best ? '途中都不轉圈，又最早播完：' + best.slots + '個位子，先等' + best.way.start + '秒' : '這段網路，不管幾個位子都沒辦法不轉圈')), el('div', { class: 'scroll frames', tabindex: 0, role: 'group', 'aria-label': '每種位子數的結果' }, el('table', { class: 'each' }, el('thead', {}, el('tr', {}, el('th', { scope: 'row' }, '幾個位子'), list.map(item => el('th', { scope: 'col', class: item.slots === state.slots ? 'now' : '' }, el('button', { 'aria-label': '換成' + item.slots + '個位子', onclick: () => change(() => { state.slots = item.slots; }) }, String(item.slots)))))), el('tbody', {}, row('先等' + state.start + '秒，轉圈幾次', item => (item.now.finished ? String(item.now.stalls) : '沒播完')), row('至少先等幾秒才不轉圈', item => (item.way ? String(item.way.start) : '不行')), row('那樣第幾秒播完', item => (item.way ? String(item.way.end) : ''))))));
   }
 
   function go(at) {

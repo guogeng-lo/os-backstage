@@ -75,12 +75,18 @@ export function createStream(THREE, tools) {
   coverMaterial.onBeforeCompile = s => {
     s.uniforms.uCut = cut;
     s.vertexShader = s.vertexShader.replace('void main() {', 'varying float vAcross;\nvoid main() {\nvAcross = position.x / ' + (CARD.w - .34).toFixed(2) + ' + 0.5;');
-    s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying float vAcross;\nuniform float uCut;\nvoid main() {\nif (vAcross < uCut) discard;');
+    s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying float vAcross;\nuniform float uCut;\nvoid main() {\nif (vAcross < uCut) discard;').replace('#include <color_fragment>', '#include <color_fragment>\nif (uCut > 0.004 && vAcross < uCut + 0.03) diffuseColor.rgb = vec3(0.02, 0.13, 0.36);');
   };
   coverMaterial.customProgramCacheKey = () => 'cover';
   const cover = new THREE.Mesh(coverShapes[0], coverMaterial);
   cover.receiveShadow = true;
   group.add(cover);
+  const todo = decal(4.1, 2.5, paint(410, 250, (x, w, h) => {
+    x.strokeStyle = x.fillStyle = '#24313d'; x.lineCap = x.lineJoin = 'round'; x.lineWidth = 13;
+    x.translate(28, 0); x.beginPath(); x.moveTo(w / 2, 26); x.lineTo(w / 2, 92); x.moveTo(w / 2 - 30, 64); x.lineTo(w / 2, 94); x.lineTo(w / 2 + 30, 64); x.moveTo(w / 2 - 46, 124); x.lineTo(w / 2 + 46, 124); x.stroke(); x.translate(-28, 0);
+    x.font = font(74); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('還沒下載', w / 2, 196);
+  }), group);
+  Object.assign(todo.material, { polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
 
   const steel = solid({ color: '#3f4851', roughness: .45, metalness: .35, envMapIntensity: .7 });
   const blue = solid({ color: '#30567c', roughness: .55, metalness: .15, envMapIntensity: .55 });
@@ -148,11 +154,11 @@ export function createStream(THREE, tools) {
   const ring = (x, u, v, r, wide) => { x.lineWidth = wide; x.lineCap = 'round'; x.strokeStyle = 'rgba(255,255,255,.24)'; x.beginPath(); x.arc(u, v, r, 0, 7); x.stroke(); x.strokeStyle = '#ffffff'; x.beginPath(); x.arc(u, v, r, -1.5, .5); x.stroke(); };
   const brickSkin = look => once('brick' + look, () => {
     const material = metal(paint(320, 390, (x, w, h) => {
-      x.fillStyle = look === 'wait' ? '#15181c' : look === 'save' ? '#5d6771' : '#eef1f3'; x.fillRect(0, 0, w, h);
+      x.fillStyle = look === 'wait' ? '#15181c' : look === 'save' || look === 'before' ? '#5d6771' : '#eef1f3'; x.fillRect(0, 0, w, h);
       x.textAlign = 'center'; x.textBaseline = 'middle';
       if (look === 'wait') { ring(x, w / 2, 138, 70, 24); x.fillStyle = '#ffffff'; x.font = font(92); x.fillText('在等', w / 2, 308); }
-      else if (look === 'save') { x.fillStyle = '#ffffff'; x.font = font(108); x.fillText('先存', w / 2, h / 2 + 6); }
-      else {
+      else if (look === 'save') { x.fillStyle = '#ffffff'; x.font = font(108); x.fillText('先等', w / 2, h / 2 + 6); }
+      else if (look !== 'before') {
         const frame = film(look).image;
         x.drawImage(frame, frame.width * .2, frame.height * .1, frame.width * .62, frame.height * .62, 18, 224, w - 36, h - 242);
         x.fillStyle = '#15181c'; x.font = font(188); x.fillText(String(look), w / 2, 124);
@@ -162,6 +168,8 @@ export function createStream(THREE, tools) {
     return material;
   });
   const bricks = Array.from({ length: LONG * 2 }, () => add(new THREE.Mesh(brick, brickSkin('save'))));
+  const FLAT = .4, sash = n => once('sash' + n, () => paint(600, 130, (x, w, h) => { x.fillStyle = '#ffffff'; x.font = font(104); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('先等' + n + '秒', w / 2, h / 2 + 5); }));
+  const sashMark = decal(6, 1.3, sash(1), group);
   const slats = [0, 1, 2, 3].map(() => add(new THREE.Mesh(shape(P.room + .6, 2.3, .12, .25), pale)));
   const numbers = Array.from({ length: LONG * 2 }, (_, i) => decal(1.5, .75, once('number' + i % LONG, () => paint(128, 64, (x, w, h) => { x.fillStyle = '#30383f'; x.font = font(56); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(i % LONG + 1), w / 2, h / 2 + 3); })), group));
   const LINKS = { load: ['通', '#8fb1d1', '#15181c'], down: ['通', '#2d6da8', '#ffffff'], full: ['沒位子', '#ff7a1a', '#15181c'], cut: ['斷', '', '#15181c'], rest: ['', '#aeb6bd', ''], on: ['通', '#8fb1d1', '#15181c'], off: ['斷', '', '#6b747c'], blank: ['', '', ''] };
@@ -295,7 +303,7 @@ export function createStream(THREE, tools) {
       ghost.scale.set(size, .16 * size, size);
     }
     const next = step ? (step.got || step.next) : last ? last.next : total || state.total ? 1 : null;
-    cover.visible = false;
+    cover.visible = todo.visible = false;
     if (next && rest > .01) {
       const mesh = cards[next - 1], out = door(write), hands = !state.net.length && state.cards < .5, stuck = Boolean(last && last.blocked) && hands;
       const share = step ? step.part || (step.got ? [0, 1] : [0, 0]) : last && last.part && last.link !== 'down' ? [last.part[1], last.part[1]] : [0, 0];
@@ -313,9 +321,11 @@ export function createStream(THREE, tools) {
       if (step && step.over && e > .5) mesh.position.y = Math.max(mesh.position.y, FLOOR + .42 + CARD.h * seat(step.to).size * (1.5 - part(t, .9, 1)));
       if (step && step.link === 'full' && !stuck) mesh.position.x -= lift(part(t, .72, .88)) * .3;
       mesh.scale.multiplyScalar(rest);
-      const hide = (n, mesh, loaded) => { cover.visible = mesh.visible; cover.geometry = coverShapes[n > 9 ? 1 : 0]; cut.value = loaded; cover.position.set(mesh.position.x, mesh.position.y + CARD.h / 2 * mesh.scale.y + .012, mesh.position.z); cover.scale.copy(mesh.scale); };
-      if (loaded < 1) hide(next, mesh, loaded);
-      else if (step && step.got && step.next && e > 0) { const { u, h, v, size } = home(), born = ease(part(t, .84, 1)); if (born > .01) { set(cards[step.next - 1], u, h, v, size * born * rest); hide(step.next, cards[step.next - 1], 0); } }
+      const calm = one => !one || (one.link !== 'down' && one.link !== 'load'), kept = !state.net.length || calm(last);
+      const still = !step ? 1 : share[1] > share[0] ? (kept ? 1 - ease(part(t, 0, BEAT.load + .03)) : 0) : kept ? 1 : ease(part(t, .02, .2));
+      const hide = (n, mesh, loaded, told) => { todo.visible = mesh.visible && loaded < .004 && told > .02; todo.material.opacity = told; todo.position.set(mesh.position.x, mesh.position.y + CARD.h / 2 * mesh.scale.y + .03, mesh.position.z); todo.scale.copy(mesh.scale); cover.visible = mesh.visible; cover.geometry = coverShapes[n > 9 ? 1 : 0]; cut.value = loaded; cover.position.set(mesh.position.x, mesh.position.y + CARD.h / 2 * mesh.scale.y + .012, mesh.position.z); cover.scale.copy(mesh.scale); };
+      if (loaded < 1) hide(next, mesh, loaded, still);
+      else if (step && step.got && step.next && e > 0) { const { u, h, v, size } = home(), born = ease(part(t, .84, 1)); if (born > .01) { set(cards[step.next - 1], u, h, v, size * born * rest); hide(step.next, cards[step.next - 1], 0, state.net.length ? 0 : born); } }
     }
     signal.forEach((mesh, i) => { mesh.visible = rest > .5 && facts.cut === Boolean(i); mesh.position.set(P.net[0], FLOOR + .475, -P.net[1] - 2.15); });
 
@@ -387,6 +397,7 @@ export function createStream(THREE, tools) {
       mesh.position.set(c.u, FLOOR + .2, -c.v + 1.94);
       mesh.scale.setScalar(many ? duel : told);
     });
+    let ahead = 0, tip = 0;
     bricks.forEach((mesh, index) => {
       mesh.visible = false;
       const row = Math.floor(index / LONG), i = index % LONG;
@@ -407,12 +418,30 @@ export function createStream(THREE, tools) {
       }
       const order = state.net.length ? null : tape, j = order ? order[i] : i;
       if (row || i >= cells || j === undefined || j >= state.ops.length || ruler < .02) return;
+      if (!order && state.ops[j].play === 'save') {
+        const long = j < k || i < state.seen ? 1 : j === k && step ? ease(part(t, .06, .6)) : 0, c = cell(i), scale = brickSize(c.gap);
+        if (long < .02) return;
+        wear(mesh, brickSkin('before'));
+        set(mesh, c.u - c.gap / 2 * (1 - long), FLOOR + BRICK.h * FLAT / 2 * scale + .02, c.v, scale * ruler);
+        mesh.scale.set(c.gap / BRICK.w * long * ruler, FLAT * scale * ruler, scale * ruler);
+        ahead = i + 1;
+        if (Math.abs(c.v - cell(0).v) < .01) tip = c.u - c.gap / 2 + c.gap * long;
+        return;
+      }
       const born = j < k || i < state.seen ? 1 : j === k && step ? ease(part(t, .3, .55)) : 0;
       if (!born) return;
       const c = cell(i), scale = brickSize(c.gap);
       wear(mesh, brickSkin(lookOf(state.ops[j])));
       set(mesh, c.u, FLOOR + BRICK.h / 2 * scale + .02 + (1 - born) * 1.8, c.v, scale * ruler * (born < 1 ? lerp(.7, 1, born) : 1));
     });
+    sashMark.visible = ahead > 0;
+    if (ahead) {
+      const c = cell(0), from = c.u - c.gap / 2, scale = brickSize(c.gap), map = sash(ahead);
+      sashMark.userData.seconds = ahead;
+      if (sashMark.material.map !== map) sashMark.material.map = map;
+      sashMark.position.set((from + tip) / 2, FLOOR + BRICK.h * FLAT * scale + .05, -c.v);
+      sashMark.scale.setScalar(Math.min(1.15, (tip - from) * .9 / (3.2 + .6 * String(ahead).length)) * ruler);
+    }
     pointers.forEach((mesh, i) => {
       const at = state.spots[i];
       mesh.visible = at !== undefined && ruler > .5;
@@ -476,7 +505,7 @@ export function createStream(THREE, tools) {
   }
   function prepare() {
     ghostSkin(1);
-    for (const look of ['save', 'wait', ...Array.from({ length: MOST }, (_, i) => i + 1)]) brickSkin(look);
+    for (const look of ['save', 'before', 'wait', ...Array.from({ length: MOST }, (_, i) => i + 1)]) brickSkin(look);
     return [...cardSkins, ...faces.map(map => ({ map: map })), ...Object.values(made).map(item => (item.isTexture ? { map: item } : item)), ...Object.keys(LINKS).map(look => ({ map: linkSkin(look) }))];
   }
   function setLayout(name) { P = PLACES[name]; }

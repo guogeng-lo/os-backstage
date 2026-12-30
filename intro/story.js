@@ -2,9 +2,9 @@
 function introStory() {
   const PARTS = { cpu: { name: 'CPU', ring: 'pumpFar', at: 'cpuTop' }, ram: { name: '記憶體', ring: 'ramFar', at: 'ramTop' }, ssd: { name: 'SSD', ring: 'ssdFar', at: 'ssdTop' } };
   const TROUBLES = [
-    { station: 'cpu', at: 'cpuTop', text: '1 誰先執行？', uses: ['cpu'], why: 'CPU一次只能做一個工作，所以要決定誰先做。' },
+    { station: 'cpu', at: 'cpuTop', text: '1 誰先執行？', uses: ['cpu'], why: '這裡先用一個核心示範。工作一起來，誰先用CPU？' },
     { station: 'sync', at: 'bridge', text: '2 為什麼少算？', uses: ['cpu', 'ram'], why: '兩邊輪流用CPU，改的卻是記憶體裡同一份資料。' },
-    { station: 'page', at: 'ramTop', text: '3 記憶體滿了？', uses: ['ram', 'ssd'], why: '記憶體放不下就要搬走一份，等一下要用再從SSD拿。' },
+    { station: 'page', at: 'ramTop', text: '3 記憶體滿了？', uses: ['ram', 'ssd'], why: '記憶體的位子有限。新的資料要進來，哪一份可以先移開？' },
     { station: 'stream', at: 'below', text: '4 影片轉圈圈？', uses: ['cpu', 'ram'], why: '影片從網路下載，先存在記憶體，再拿到螢幕上播。' }
   ];
   const parcels = [];

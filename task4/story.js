@@ -483,6 +483,7 @@ function streamStory() {
     notes() { return plan.plates ? plan.plates(this) : []; },
     begin() {
       keepCard();
+      guide.reel = null;
       guide.replay = null;
       this.tail = null;
       this.saved = 0;
@@ -544,7 +545,7 @@ function streamStory() {
   }, readable);
 
   const choose = Object.assign(waiting({
-    net: FILM_NET, latest: 8, clock: true, tall: step => [['等久一點，反而又轉圈了', '第5秒到第8秒網路是通的，可是沒地方放，少下載了1段，後面就接不上。第16秒才播完。', step.secs(), { text: '再試一次' }, { quiet: true, text: '存3秒、4秒、5秒差在哪裡？' }]], hint: '途中會不會轉圈圈？', slots: () => SLOTS, chose: seconds => { mine = seconds; },
+    net: FILM_NET, latest: 8, clock: true, tall: step => [['等久一點，反而又轉圈了', '第5秒到第8秒網路是通的，可是沒地方放，少下載了1段，後面就接不上。第16秒才播完。', step.secs(), { text: '再試一次' }, { quiet: true, text: '等3秒、4秒、5秒差在哪裡？' }]], hint: '途中會不會轉圈圈？', slots: () => SLOTS, chose: seconds => { mine = seconds; },
     intro: () => ['同一段網路再來一次，先等幾秒再播？', '目標：途中都不轉圈，也不要比剛才的第' + best + '秒晚播完。尺上標了哪幾秒會斷線。'],
     beats: (run, step) => {
       const why = explainBuffer(run);
@@ -573,7 +574,7 @@ function streamStory() {
       else this.start();
     },
     finish(run) {
-      const why = this.show(run), again = { text: '再試一次', act: () => this.begin() }, more = next('存3秒、4秒、5秒差在哪裡？');
+      const why = this.show(run), again = { text: '再試一次', act: () => this.begin() }, more = next('等3秒、4秒、5秒差在哪裡？');
       if (run.stalls === 0 && run.end === best) {
         tell('途中一次都沒有轉圈，第' + run.end + '秒播完', '先等' + mine + '秒，剛好存滿3段。是算好的，還是猜中的？');
         free(this.secs(), Object.assign(again, { quiet: true }), more);

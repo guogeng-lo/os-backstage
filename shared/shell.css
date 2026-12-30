@@ -248,6 +248,7 @@ body:not([data-mode=home]) #hero { opacity: 0; visibility: hidden; }
 .plate.ask { background: #fff; color: var(--ink); border: 2.5px solid var(--hot); font-size: 1.12em; }
 .plate.ask:hover { background: var(--hot); }
 .plate.left { translate: -1.2em 0; background: #fff; color: var(--ink); }
+:is(.narrow, .short) .plate.left { translate: .1em 0; }
 .plate.start { translate: 0 0; }
 .plate.pale { background: #fff; color: var(--ink); }
 .plate.tip { background: #fff; color: var(--ink); font-weight: 400; cursor: pointer; }

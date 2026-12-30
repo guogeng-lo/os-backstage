@@ -2,7 +2,7 @@
 const bitsOf = text => [...text].map(Number);
 const BUFFER_EXAMPLES = [
   { name: '按下去就播', ask: '按下去就播，途中會轉圈幾次？', net: '11011111100110', total: 10, slots: 3, start: 1 },
-  { name: '多存1秒', ask: '先等5秒，會比先等4秒更順嗎？', net: '11011111100110', total: 10, slots: 3, start: 5, other: { slots: 3, start: 4 } },
+  { name: '多等1秒', ask: '先等5秒，會比先等4秒更順嗎？', net: '11011111100110', total: 10, slots: 3, start: 5, other: { slots: 3, start: 4 } },
   { name: '一次斷5秒', ask: '3個位子和6個位子，哪一個撐得過去？', net: '111111000001111', total: 10, slots: 3, start: 3, other: { slots: 6, start: 6 } },
   { name: '網路很慢', ask: '1段要下載2秒，12個位子會比3個位子順嗎？', net: '1', each: 2, total: 10, slots: 3, start: 2, other: { slots: 12, start: 2 } },
   { name: '一下通一下斷', ask: '通1秒就斷1秒，12個位子會比3個位子順嗎？', net: '10', total: 10, slots: 3, start: 1, other: { slots: 12, start: 1 } },

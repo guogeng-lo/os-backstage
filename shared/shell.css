@@ -250,6 +250,10 @@ body:not([data-mode=home]) #hero { opacity: 0; visibility: hidden; }
 .plate.left { translate: -1.2em 0; background: #fff; color: var(--ink); }
 .plate.start { translate: 0 0; }
 .plate.pale { background: #fff; color: var(--ink); }
+@media (max-height: 600px) {
+  body:not(.narrow):not(.short) .plate:not(.ask) { font-size: .88em; }
+  body:not(.narrow):not(.short) .plate.pale.d { margin-top: -1.72em; }
+}
 .plate.tip { background: #fff; color: var(--ink); font-weight: 400; cursor: pointer; }
 .plate.tip:hover { background: var(--rest); }
 .plate.read { background: #fff; color: var(--ink); border: 2px solid var(--ink); }
@@ -636,6 +640,7 @@ body:not([data-mode=home]) #hero { opacity: 0; visibility: hidden; }
 .short .plate.below { translate: -100% 0; margin: .95em 0 0; }
 .short .plate.foot { margin-top: .9em; }
 .short .plate.past { translate: 0 -50%; margin: .5em 0 0 1.6em; }
+@media (min-width: 860px) { .short .plate.past { margin-left: 2.8em; } }
 .short .plate.count { translate: -100% -50%; margin: -1.5em 0 0; }
 .short .plate.due { translate: -1em 0; }
 .short[data-station=lock] .plate { padding-inline: .45em; }

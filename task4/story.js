@@ -390,7 +390,7 @@ function streamStory() {
         tape,
         { at: '@old' + put.to, text: '第' + lost + '段被蓋掉了', look: 'hot', when: held },
         { at: '@out', text: '現在應該播第' + lost + '段', look: 'hot low', when: () => plain() && guide.busy && now().shown === late && desk().at < start + 2.1 },
-        { at: '@tape' + steps.filter(step => step.play !== null).length, text: '順序錯了', look: 'hot left', when: () => plain() && desk().at >= end - .01 }
+        { at: cramped() ? '@late' : '@tape' + steps.filter(step => step.play !== null).length, text: '順序錯了', look: cramped() ? 'hot' : 'hot left', when: () => plain() && desk().at >= end - .01 }
       ], cramped);
       const leave = { text: at ? '回到剛才，改成等' : '回到剛才', act: () => {
         twins();

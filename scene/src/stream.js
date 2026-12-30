@@ -207,6 +207,7 @@ export function createStream(THREE, tools) {
   const span = () => ease((state.seconds - SHORT) / (LONG - SHORT));
   const longRows = () => state.rows.some(row => row.steps.length > SHORT);
   const rail = () => (state.net.length ? P.rail : P.tape);
+  const taped = () => P.per[0] * P.tape.length;
   function cell(i, spots = rail()) {
     const at = which => { const per = P.per[which], gap = P.room / per, row = Math.min(Math.floor(i / per), spots.length - 1); return { u: (i - row * per - (per - 1) / 2) * gap, v: spots[row], gap: gap }; };
     const k = spots === rail() ? span() : longRows() ? 1 : 0;
@@ -367,7 +368,7 @@ export function createStream(THREE, tools) {
     });
 
     const ruler = ease(state.ruler) * rest, cells = Math.round(state.seconds) > SHORT ? LONG : SHORT;
-    const tape = state.net.length ? [] : state.ops.map((item, i) => (item.play === null || item.play === 'end' ? -1 : i)).filter(i => i >= 0).slice(-cells);
+    const tape = state.net.length ? [] : state.ops.map((item, i) => (item.play === null || item.play === 'end' ? -1 : i)).filter(i => i >= 0).slice(-Math.min(cells, taped()));
     const spots = duel > .5 ? P.duel.flat() : rail();
     slats.forEach((mesh, i) => {
       const wide = duel <= .5 && state.net.length > 0;
@@ -475,7 +476,8 @@ export function createStream(THREE, tools) {
     if (name === 'screen') return { u: P.screen[0], h: FLOOR + 2.3, v: P.screen[1] + P.screen[3] / 2 - .1 };
     if (name.startsWith('slot')) { const s = seat(Number(name.slice(4))); return { u: s.u, h: FLOOR + 1, v: s.v + CARD.d / 2 * s.size }; }
     if (name.startsWith('sec')) { const c = cell(Number(name.slice(3))); return { u: c.u, h: FLOOR + .9, v: c.v + BRICK.d / 2 }; }
-    if (name.startsWith('tape')) { const i = Number(name.slice(4)), c = cell(i); return { u: c.u + (i ? .05 : -.5) * c.gap, h: FLOOR + .2, v: c.v + (P === PLACES.tall ? -.9 : .5) }; }
+    if (name.startsWith('tape')) { const i = Math.min(Number(name.slice(4)), taped()), c = cell(i); return { u: c.u + (i ? .05 : -.5) * c.gap, h: FLOOR + .2, v: c.v + (P === PLACES.tall ? -.9 : .5) }; }
+    if (name === 'late') { const c = cell(Math.max(0, Math.min(taped(), state.ops.filter(item => item.play !== null && item.play !== 'end').length) - 2)); return { u: c.u, h: FLOOR + .9, v: c.v + BRICK.d / 2 }; }
     if (name.startsWith('link')) { const c = cell(Number(name.slice(4))); return { u: c.u, h: FLOOR, v: c.v - 3.5 }; }
     if (name.startsWith('row')) { const c = cell(0, P.duel[Number(name[3])]); return { u: c.u - c.gap / 2, h: FLOOR + .9, v: c.v + BRICK.d / 2 }; }
     if (name.startsWith('tail')) { const [row, i] = name.slice(4).split(',').map(Number), c = cell(i, P.duel[row]); return { u: c.u + c.gap * .95, h: FLOOR + .4, v: c.v }; }

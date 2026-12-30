@@ -9,7 +9,7 @@ import random
 import re
 import sys
 import traceback
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
 
 HERE = pathlib.Path(__file__).resolve().parent
 WORDS = argparse.ArgumentParser(add_help=False)
@@ -1952,7 +1952,14 @@ def turned(page, size, wait=0):
         return
     count = page.run("if (window.TURNED === undefined) { window.TURNED = 0; addEventListener('resize', () => { TURNED += 1; }); } return TURNED")
     page.page.set_viewport_size({'width': size[0], 'height': size[1]})
-    page.page.wait_for_function('([w, h, count]) => innerWidth === w && innerHeight === h && TURNED > count', arg=[*size, count], polling=10)
+    told = lambda limit: page.page.wait_for_function('([w, h, count]) => innerWidth === w && innerHeight === h && TURNED > count', arg=[*size, count], polling=10, timeout=limit)
+    try:
+        told(10000)
+    except PlaywrightTimeout:
+        page.page.set_viewport_size({'width': size[0], 'height': size[1] + 1})
+        page.page.wait_for_timeout(200)
+        page.page.set_viewport_size({'width': size[0], 'height': size[1]})
+        told(30000)
     page.page.wait_for_timeout(wait)
 
 

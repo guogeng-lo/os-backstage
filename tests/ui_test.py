@@ -1362,7 +1362,7 @@ def test_lock(browser):
     check('四個都試過之後，橘色按鈕才是唯一能按的', page.run("return [...document.querySelectorAll('#acts button:not([disabled])')].map(node => node.textContent)") == ['一直互相讓呢？', '換我試試看'])
     page.run("PRESS('一直互相讓呢？'); SETTLE();")
     live = (said(page), page.run(PLATES), page.run(HANDS))
-    check('選看的一段：兩個人一直互相讓，讓了4次還是0張，才說這叫活鎖（Livelock），也說怎麼避免', '一直在動，可是誰都沒搬完' in live[0] and '活鎖（Livelock）' in live[0] and '等不一樣久再試' in live[0] and '讓了4次' in live[1] and live[2]['photo'] == {'A': 0, 'B': 1}, live)
+    check('選看的一段：兩個人一直互相讓，讓了4次還是0張，才說這叫活鎖（Livelock），也說怎麼避免', '一直在動，可是誰都沒搬完' in live[0] and '活鎖（Livelock）' in live[0] and '各等不一樣久' in live[0] and '讓了4次' in live[1] and live[2]['photo'] == {'A': 0, 'B': 1}, live)
     page.run("PRESS('換我試試看'); SETTLE(); document.querySelector('#prev').click(); SETTLE();")
     orders = page.run("""const out = []; const visit = list => { const show = rehearseLocks('same', list); if (show.done || show.stuck) { out.push([list, show.stuck]); return; } for (const id of [1, 2]) if (canStepLocks(show.state, id)) visit(list.concat(id)); }; visit([]); return out""")
     wrong = []
@@ -1505,8 +1505,8 @@ def test_cues(browser):
         for (const b of shown) if (Math.min(box.right, b.right) - Math.max(box.left, b.left) > 2 && Math.min(box.bottom, b.bottom) - Math.max(box.top, b.top) > 2) note(text, '蓋住別的名牌');
         shown.push(box); } };"""
     WALK = PLAY.replace('const look = () => {', MEASURE + 'const look = () => { measure();', 1).replace('STEP(.2); } run(); return; }', 'for (let n = 0; n < 14; n++) { STEP(.1); measure(); } } run(); return; }', 1)
-    out, times, brief, missed, tight = [], 0, [], [], ((320, 568), (844, 390), (667, 375))
-    for width, height in ((375, 667), (390, 844), (360, 640), (320, 568), (844, 390), (667, 375), (768, 1024), (1280, 720), (1920, 1080)):
+    out, times, brief, missed, tight = [], 0, [], [], ((640, 360),)
+    for width, height in ((375, 667), (390, 844), (360, 640), (320, 568), (844, 390), (667, 375), (740, 360), (640, 360), (768, 1024), (1280, 720), (1920, 1080)):
         page = Page(browser, width, height)
         page.run(CLOCK)
         for station in ('intro', 'cpu', 'sync', 'lock', 'page', 'stream'):
@@ -1527,12 +1527,11 @@ def test_cues(browser):
     over = [row for row in out if row[5].startswith('蓋住')]
     rest = [row for row in out if not row[5].startswith('蓋住')]
     roomy = lambda rows: [row for row in rows if row[:2] not in tight]
-    check('9種畫面大小，動畫途中停在任何一刻（量了' + str(times) + '次），名牌都沒有蓋住數字、圖片、鑰匙或別的名牌，按鈕也沒有跑出說明卡', not over, over)
-    check('6種一般的畫面大小，名牌都沒有跑出畫面、離教具太遠，停下來的時候也沒有還藏著的', not roomy(rest), roomy(rest))
-    check('6種一般的畫面大小，途中的短字都看得到，沒有整段都被讓開', not roomy(brief), roomy(brief))
-    check('第4站連320×568和橫放的手機也一樣，停下來的時候沒有藏著或跑出去的名牌', not [row for row in rest + brief if row[2] == 'stream' and row[:2] in tight], [row for row in rest + brief if row[2] == 'stream' and row[:2] in tight])
-    check('9種畫面大小，每一站的每一步都量到了', not missed, missed)
-    limit('320×568和橫放的手機太擠，前三站有的名牌放不下，會先收起來', [row for row in rest + brief if row[2] != 'stream' and row[:2] in tight])
+    check('11種畫面大小，動畫途中停在任何一刻（量了' + str(times) + '次），名牌都沒有蓋住數字、圖片、鑰匙或別的名牌，按鈕也沒有跑出說明卡', not over, over)
+    check('10種畫面大小（含320×568、橫放的667×375、740×360、844×390），名牌都沒有跑出畫面、離教具太遠，停下來的時候也沒有還藏著的', not roomy(rest), roomy(rest))
+    check('10種畫面大小，途中的短字都看得到，沒有整段都被讓開', not roomy(brief), roomy(brief))
+    check('11種畫面大小，每一站的每一步都量到了', not missed, missed)
+    limit('640×360又窄又矮，有的名牌放不下，會先收起來', [row for row in rest + brief if row[:2] in tight])
     check('名牌：沒有程式錯誤', page.errors == [], page.errors)
 
 
@@ -1845,7 +1844,7 @@ def test_controls(browser):
                 if turn % 3 == 0:
                     page.run("const again = document.querySelector('#again'); if (guide.replay && !again.hidden) { again.click(); STEP(.8); again.click(); STEP(.1); again.click(); SETTLE(); }")
         page.run("""openStation('stream'); toStep(AT('什麼時候播')); SETTLE(); if (guide.step.going) guide.step.begin(); const hit = text => { const node = [...document.querySelectorAll('#acts button')].find(item => item.textContent.includes(text)); if (node) node.click(); };
-          hit('改成時間自己走'); STEP(2.4); document.querySelector('#again').click(); STEP(.2); document.querySelector('#again').click(); STEP(.6); hit('改成一秒一秒'); SETTLE(); hit('改成時間自己走'); STEP(1.5); hit('現在開始播'); SETTLE();""")
+          hit('改成時間自己走'); STEP(2.4); document.querySelector('#again').click(); STEP(.2); document.querySelector('#again').click(); STEP(.6); hit('重來，一秒一秒等'); SETTLE(); hit('改成時間自己走'); STEP(1.5); hit('現在開始播'); SETTLE();""")
         page.run("""guide.busy = true; guide.paused = false; tell('這是只有測試才會出現的句子', ''); offer({ text: '現在開始播放影片', act: () => {} }, { quiet: true, text: '改成一秒一秒慢慢來', act: () => {} }); document.querySelector('#hurry').hidden = false; layout(); KNOWN.clear(); WATCH_(); guide.busy = false;""")
         found += [(sized(width, height, zoom), *item) for item in page.run('return FOUND')]
         looks += page.run('return LOOKS')
@@ -1881,14 +1880,14 @@ def test_controls(browser):
             wrong.append((size, '暫停', got))
         press('繼續')
         page.page.wait_for_timeout(300)
-        press('改成一秒一秒')
+        press('重來，一秒一秒等')
         page.page.wait_for_timeout(600)
         got = page.run(now)
         still = page.run('return table.stage.stream.state.at')
         page.page.wait_for_timeout(1500)
         later = page.run(now) + [page.run('return table.stage.stream.state.at')]
         if got[1] or got[3] or got[4] or '先等1秒' not in got[5] or still or later != got + [0]:
-            wrong.append((size, '改成一秒一秒', got, still, later))
+            wrong.append((size, '重來，一秒一秒等', got, still, later))
         begin()
         press('現在開始播')
         page.page.wait_for_timeout(900)
@@ -1936,6 +1935,345 @@ def test_controls(browser):
     check('五個自由實驗的按鈕、選單、輸入框，捲到畫面中間以後按下去都是它自己，沒有被別的東西蓋住（14種畫面大小和放大，%d個）' % count, not wrong and count > 1000, wrong)
 
 
+FITS = """window.FITS = () => { const out = [], card = document.querySelector('#guide').getBoundingClientRect(), high = document.querySelector('header').getBoundingClientRect().bottom, inside = (x, y) => x >= 0 && x <= innerWidth && y >= high - 1 && y <= innerHeight;
+  const name = node => (node.innerText || node.getAttribute('aria-label') || node.id).replace(/\\s+/g, ' ').trim();
+  if (card.top < high - 1 || card.bottom > innerHeight + 1) out.push('說明卡跑出畫面：上面在' + Math.round(card.top) + '，高' + Math.round(card.height));
+  for (const node of document.querySelectorAll('#guide button')) { const a = node.getBoundingClientRect(); if (a.width < 2 || a.height < 2) continue;
+    for (const [x, y] of [[.5, .5], [.15, .2], [.85, .2], [.15, .8], [.85, .8]]) { const px = a.left + a.width * x, py = a.top + a.height * y, hit = document.elementFromPoint(px, py); if (!inside(px, py) || !(hit === node || node.contains(hit))) { out.push('「' + name(node) + '」按不到，在' + Math.round(a.left) + ',' + Math.round(a.top)); break; } } }
+  for (const id of ['say', 'note']) { const node = document.getElementById(id), range = document.createRange(); range.selectNodeContents(node); const wide = node.getBoundingClientRect().width; for (const r of range.getClientRects()) { if (r.width < 2) continue; if (!inside(r.left + 1, r.top + r.height / 2) || !inside(r.right - 1, r.top + r.height / 2)) { out.push('說明文字看不到：' + node.textContent.slice(0, 12)); break; } }
+    if (node.textContent.length > 20 && wide < 9 * parseFloat(getComputedStyle(node).fontSize)) out.push('說明文字被擠成一條，寬' + Math.round(wide)); }
+  const plates = [...document.querySelectorAll('.plate.on')].filter(node => !node.classList.contains('tip')), seen = plates.filter(node => !node.classList.contains('aside')).map(node => node.textContent);
+  return { bad: out, high: Math.round(card.height), plates: seen, lost: plates.map(node => node.textContent).filter(text => !seen.includes(text)), key: [app.station, guide.step.name, document.querySelector('#say').textContent, guide.busy, guide.paused].join('｜') }; };"""
+TURNS = [((375, 667), (667, 375)), ((667, 375), (375, 667)), ((844, 390), (667, 375)), ((759, 400), (760, 400)), ((759, 600), (760, 600)), ((390, 844), (844, 390)), ((1024, 768), (768, 1024)), ((375, 553), (667, 331)), ((390, 664), (750, 342))]
+
+
+def turned(page, size, wait=0):
+    if page.run('return innerWidth === value[0] && innerHeight === value[1]', list(size)):
+        return
+    count = page.run("if (window.TURNED === undefined) { window.TURNED = 0; addEventListener('resize', () => { TURNED += 1; }); } return TURNED")
+    page.page.set_viewport_size({'width': size[0], 'height': size[1]})
+    page.page.wait_for_function('([w, h, count]) => innerWidth === w && innerHeight === h && TURNED > count', arg=[*size, count], polling=10)
+    page.page.wait_for_timeout(wait)
+
+
+def test_rotate(browser):
+    def tap(page, text):
+        spot = page.page.evaluate("""text => { const node = [...document.querySelectorAll('#guide button')].find(item => (item.innerText + (item.getAttribute('aria-label') || '')).includes(text) && !item.disabled && item.getClientRects().length); if (!node) return null; const box = node.getBoundingClientRect(); return [box.left + box.width / 2, box.top + box.height / 2]; }""", text)
+        if spot:
+            page.page.mouse.click(*spot)
+        return bool(spot)
+    wrong, asked = [], []
+    for index, (start, goal) in enumerate(TURNS[:5] + [((844, 390), (375, 667))]):
+        for quiet in (False, True):
+            page = Page(browser, *start, '?station=page&dpr=.2', reduced_motion='reduce' if quiet else 'no-preference')
+            page.run(FITS)
+            page.run("toStep(guide.steps.findIndex(step => step.name === '多給一格'));")
+            page.page.wait_for_function("() => [...document.querySelectorAll('#acts button')].some(node => node.textContent === '比較少')", timeout=60000)
+            page.page.wait_for_timeout(700)
+            answer = ('比較少', '反而更多')[index % 2]
+            tap(page, answer)
+            page.page.wait_for_function("() => !guide.busy && [...document.querySelectorAll('#acts button')].some(node => node.textContent.includes('資料改過了'))", timeout=120000)
+            page.page.wait_for_timeout(600)
+            where, title = '%d×%d→%d×%d，%s，%s' % (*start, *goal, '減少動態' if quiet else '一般動畫', answer), page.text('#say')
+            ways = [goal, start, goal] if index != 5 else [goal, (667, 375)]
+            page.run("window.KEPT = [document.activeElement, ...document.querySelectorAll('#acts button')]; window.INDEX = guide.index;")
+            for size in ways:
+                turned(page, size, 900)
+                got = page.run('return FITS()')
+                if got['bad'] or page.text('#say') != title:
+                    wrong.append((where, '現在是%d×%d' % size, got['bad'], got['high']))
+                if not page.run("return document.activeElement === KEPT[0] && KEPT.every(node => node.isConnected) && guide.index === INDEX"):
+                    asked.append((where, '現在是%d×%d' % size, '按鈕被重做、焦點跑掉或換了一步'))
+            tap(page, '重播')
+            if not quiet:
+                page.page.wait_for_timeout(500)
+                tap(page, '暫停')
+                for size in (start, goal):
+                    turned(page, size, 900)
+                    got = page.run('return [FITS(), guide.busy, guide.paused]')
+                    if got[0]['bad'] or got[1:] != [True, True]:
+                        wrong.append((where, '暫停中轉成%d×%d' % size, got))
+                tap(page, '繼續')
+                tap(page, '跳過動畫')
+            page.page.wait_for_timeout(900)
+            back = page.text('#say')
+            tap(page, '資料改過了')
+            page.page.wait_for_timeout(1500)
+            after = page.run('return guide.step.name')
+            tap(page, '上一步')
+            page.page.wait_for_timeout(1500)
+            home = page.run('return [guide.step.name, FITS().bad]')
+            if back != title or after != '畫一筆' or home != ['多給一格', []] or page.errors:
+                asked.append((where, back, after, home, page.errors))
+            page.close()
+    check('第3站7/9看完結果再把手機轉過去：說明、按鈕都還在畫面裡、按得到，沒有被擠成一條（6種轉法，一般和減少動態，答對答錯，暫停中也轉）', not wrong, wrong)
+    check('轉完以後重播、暫停、繼續、跳過、下一步、上一步都還能用，答案沒有不見', not asked, asked)
+    def walk(size, goal):
+        page = Page(browser, *size)
+        page.run(CLOCK + FITS + "document.head.append(Object.assign(document.createElement('style'), { textContent: '*, *::before, *::after { transition: none !important; animation: none !important; }' }));")
+        seen, bad, lost = {}, [], []
+
+        def look(kind):
+            before = page.run('return FITS().key') if goal else None
+            for now in ([goal, size] if goal else [size]):
+                if goal:
+                    turned(page, now)
+                    page.run('STEP(.1)')
+                got = page.run('return FITS()')
+                if goal and kind != '動畫在跑' and got['key'] != before:
+                    lost.append((now, kind, before, got['key']))
+                seen.setdefault((now, got['key']), (got['high'], got['plates'], got['lost'], now[1] < 350))
+                if got['bad']:
+                    bad.append(('%d×%d→%d×%d' % (*size, *(goal or size)), '現在是%d×%d' % now, kind, got['key'], got['bad'][:3], got['high']))
+        for station in ('intro', 'cpu', 'sync', 'lock', 'page', 'stream'):
+            page.run('openStation(value); SETTLE();', station)
+            for turn in range(110):
+                look('停著')
+                if page.run('return Boolean(guide.replay) && !document.querySelector("#again").hidden'):
+                    page.run("document.querySelector('#again').click(); STEP(.8);")
+                    if page.run('return guide.busy'):
+                        look('動畫在跑')
+                        page.run("document.querySelector('#again').click();")
+                        look('暫停')
+                        page.run("document.querySelector('#again').click(); SETTLE();")
+                if page.run(ENDED):
+                    break
+                page.run("toStep(guide.index + 1); SETTLE();" if page.run('return guide.step.name') == 'CPU排程' else PLAY, turn)
+        errors = page.errors
+        page.close()
+        return seen, bad, errors + lost
+    bad, tall, count, straight, hung, faint = [], [], 0, {}, [], []
+    for start, goal in TURNS:
+        seen, found, errors = walk(start, goal)
+        bad += found + ([(start, goal, errors)] if errors else [])
+        count += len(seen)
+        for size in (start, goal):
+            if size not in straight:
+                fresh, found, _ = walk(size, None)
+                bad += found
+                straight[size] = {key: value for (_, key), value in fresh.items()}
+        for (size, key), (high, plates, lost, low) in seen.items():
+            if key not in straight[size] or '｜true｜' in key:
+                continue
+            was, name = straight[size][key], ('%d×%d→%d×%d' % (*start, *goal), '現在是%d×%d' % size, key)
+            if high - was[0] > 3:
+                tall.append((*name, '高%d，一開始就這樣走是%d' % (high, was[0])))
+            if [text for text in was[1] if text not in plates] if low else plates != was[1]:
+                hung.append((*name, '看得到' + '、'.join(plates), '一開始就這樣走是' + '、'.join(was[1])))
+            if lost and not low:
+                hung.append((*name, '藏著' + '、'.join(lost)))
+            elif lost:
+                faint.append((size, key, lost))
+    check('六站主線每一次停下來、動畫跑到一半、暫停的時候轉方向，說明、按鈕都在畫面裡也按得到（9種轉法，%d種畫面）' % count, not bad and count > 3000, bad)
+    check('轉過去以後的說明卡，不會比一開始就用那個大小走到同一題還高', not tall, tall)
+    check('轉過去以後，桌上的名牌跟一開始就用那個大小走到同一題一樣，沒有藏起來的', not hung, hung)
+    limit('手機橫放、網址列又還在的時候（高331和342），有的名牌放不下會先收起來，說明和按鈕都還在', faint)
+
+
+BRANCH = """window.PICKS = () => [...document.querySelectorAll('#acts button, #orders button, #causes button')].filter(node => !node.disabled && node.getClientRects().length);
+  window.NAMED = () => PICKS().map(node => (node.closest('#acts') ? '' : node.closest('[id]').id + '：') + (node.innerText || node.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim());
+  /* 標點跑到一行的最前面 */
+  window.HEADS = () => { const out = []; for (const box of document.querySelectorAll('#say, #note, #twins figcaption, #causes button')) { if (!box.getClientRects().length) continue; const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT); for (let node; node = walk.nextNode();) for (let i = 1; i < node.length; i++) { if (!'，。？！）」、：；'.includes(node.data[i])) continue; const at = from => { const range = document.createRange(); range.setStart(node, from); range.setEnd(node, from + 1); return range.getBoundingClientRect(); }; const a = at(i), b = at(i - 1); if (a.width > 0 && a.top - b.top > 6) out.push('標點在行首：' + node.data.slice(Math.max(0, i - 8), i + 1)); } } return out; };
+  window.HUNG = () => { const out = [], low = document.querySelector('#guide').getBoundingClientRect().top, high = document.querySelector('header').getBoundingClientRect().bottom, shown = []; for (const { node } of guide.labels) { if (!node.classList.contains('on') || node.classList.contains('tip')) continue; if (node.classList.contains('aside')) { out.push('藏著：' + node.textContent); continue; } const a = node.getBoundingClientRect(); if (a.left < -1 || a.right > innerWidth + 1 || a.top < high - 4 || a.bottom > low + 1) out.push('跑出去：' + node.textContent); for (const [text, b] of shown) if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2) out.push('互相蓋住：' + node.textContent + '和' + text); shown.push([node.textContent, a]); } return out; };
+  /* 從這一步的開頭照著按過去。按下去離開這一步就不用看 */
+  window.FOLLOW = (station, index, path) => { if (app.station !== station || app.mode !== 'guide') { openStation(station); SETTLE(); } guide.steps[index].live = false; toStep(index); SETTLE(); for (const text of path) { const at = NAMED().indexOf(text); if (at < 0) return ['沒有這顆按鈕', text]; PICKS()[at].click(); SETTLE(); STEP(2); SETTLE(); if (guide.busy) return ['停不下來', text]; if (app.mode !== 'guide' || app.station !== station || guide.index !== index) return ['離開']; } return ['看', [guide.step.name, document.querySelector('#say').textContent, document.querySelector('#note').textContent, NAMED().join('／')].join('｜'), FITS().bad, HUNG(), HEADS(), NAMED()]; };"""
+
+
+def test_branches(browser):
+    wrong, cut, heads, stuck, tiny, count = [], [], [], [], [], {}
+    for width, height in ((320, 568), (375, 667), (667, 375), (844, 390), (640, 360), (1280, 720)):
+        page = Page(browser, width, height)
+        page.run(CLOCK + FITS + BRANCH + "document.head.append(Object.assign(document.createElement('style'), { textContent: '*, *::before, *::after { transition: none !important; animation: none !important; }' }));")
+        for station in ('intro', 'cpu', 'sync', 'lock', 'page', 'stream'):
+            page.run('openStation(value); SETTLE();', station)
+            for index, name in enumerate(page.run('return guide.steps.map(step => step.name)')):
+                seen, paths = set(), [[]]
+                while paths and len(seen) < 25:
+                    path = paths.pop(0)
+                    got = page.run('return FOLLOW(...value)', [station, index, path])
+                    where = ('%d×%d' % (width, height), station, name, '→'.join(path))
+                    if got[0] == '離開':
+                        continue
+                    if got[0] != '看':
+                        stuck.append((*where, got))
+                        continue
+                    if got[1] in seen:
+                        continue
+                    seen.add(got[1])
+                    wrong += [(*where, got[2])] if got[2] else []
+                    if got[3]:
+                        (tiny if (width, height) == (640, 360) else cut).append((*where, got[3]))
+                    heads += [(*where, got[4])] if got[4] else []
+                    paths += [path + [text] for text in got[5]] if len(path) < 6 else []
+                count[station] = count.get(station, 0) + len(seen)
+        stuck += [(width, height, page.errors)] if page.errors else []
+        page.close()
+    total = sum(count.values())
+    check('6種畫面大小，每一步能按的都按過（%d種畫面），說明和按鈕都看得到、按得到' % total, not wrong and total > 1500, (wrong, count))
+    check('5種畫面大小，每一條岔路停下來，名牌都沒有藏著、跑出去、互相蓋住', not cut, cut)
+    check('每一條岔路的說明，標點都沒有跑到一行的最前面', not heads, heads)
+    check('每一條岔路都停得下來，按鈕跟開頭走一樣，沒有程式錯誤', not stuck, stuck)
+    limit('640×360又窄又矮，岔路上也有名牌放不下，會先收起來', tiny)
+
+
+def test_gate(browser):
+    GATES = """const high = document.querySelector('header').getBoundingClientRect().bottom, low = document.querySelector('#guide').getBoundingClientRect().top;
+      return [...document.querySelectorAll('.plate.ask')].map(node => { const box = node.getBoundingClientRect(), look = getComputedStyle(node), at = (x, y) => { const hit = document.elementFromPoint(box.left + box.width * x, box.top + box.height * y); return hit === node; };
+        return { to: node.dataset.to, name: node.textContent, seen: Number(look.opacity) > .95 && look.visibility === 'visible', hit: at(.5, .5) && at(.1, .3) && at(.9, .7), inside: box.left >= 0 && box.right <= innerWidth && box.top >= high && box.bottom <= low, spot: [box.left + box.width / 2, box.top + box.height / 2], high: box.height }; })"""
+    wrong, moved = [], []
+    for start, ways in (((667, 375), [(844, 390), (667, 375), (375, 667), (667, 375)]), ((375, 667), [(667, 375)]), ((844, 390), [(667, 375)]), ((667, 331), []), ((740, 360), [(360, 740)])):
+        for quiet in ((True, False) if start in ((667, 375), (375, 667)) else (True,)):
+            page = Page(browser, *start, '?dpr=.2', reduced_motion='reduce' if quiet else 'no-preference')
+            page.page.click('#start')
+            for _ in range(40):
+                page.page.wait_for_function("() => app.mode === 'guide' && !guide.busy && !app.scene.moving && document.querySelectorAll('#acts button').length", timeout=120000)
+                if page.run('return guide.index === guide.steps.length - 1'):
+                    break
+                page.run("const all = [...document.querySelectorAll('#acts button')]; (all.find(node => node.textContent === 'SSD') || document.querySelector('#acts .main')).click();")
+                page.page.wait_for_timeout(250)
+            for turn, size in enumerate([start] + ways):
+                if turn:
+                    turned(page, size, 100)
+                page.page.wait_for_timeout(2200)
+                gates = page.run(GATES)
+                if [gate['to'] for gate in gates] != ['cpu', 'sync', 'page', 'stream'] or not all(gate['seen'] and gate['hit'] and gate['inside'] and gate['high'] >= 26 for gate in gates):
+                    wrong.append(('%d×%d開始' % start, '現在是%d×%d' % size, '減少動態' if quiet else '一般動畫', gates))
+            last = page.run('return guide.index')
+            for number, name in enumerate(('cpu', 'sync', 'page', 'stream') if quiet and start in ((667, 375), (375, 667), (667, 331)) else ()):
+                for way in ('click', 'keyboard'):
+                    page.run("if (app.station !== 'intro') openStation('intro'); toStep(value);", last)
+                    page.page.wait_for_timeout(2600)
+                    gate = page.run(GATES)[number]
+                    if way == 'click':
+                        page.page.mouse.click(*gate['spot'])
+                    else:
+                        for _ in range(40):
+                            page.page.keyboard.press('Tab')
+                            if page.run('return document.activeElement.dataset.to === value && document.activeElement.classList.contains("ask")', name):
+                                break
+                        page.page.keyboard.press('Enter')
+                    page.page.wait_for_timeout(500)
+                    got = page.run('return [app.mode, app.station, guide.index]')
+                    if got != ['guide', name, 0]:
+                        moved.append(('%d×%d' % start, '減少動態' if quiet else '一般動畫', name, way, got))
+            if page.errors:
+                moved.append((start, page.errors))
+            page.close()
+    check('導覽的四個入口，從首頁一路按過來、轉方向再轉回來，真的畫面上都看得到也按得到（5種開始的大小，667×375和375×667也看一般動畫）', not wrong, wrong)
+    check('導覽的四個入口，用滑鼠按、用Tab和Enter，都真的走到寫的那一站', not moved, moved)
+
+
+def test_dragging(browser):
+    ORDER = "return table.state.order.slice()"
+    WHERE = "return Object.fromEntries(Object.entries(guide.pins).map(([id, node]) => { const box = node.getBoundingClientRect(); return [id, [box.left + box.width / 2, box.top + box.height / 2]]; }))"
+    wrong = []
+    for width, height, way in ((1280, 720, 'mouse'), (375, 667, 'touch'), (667, 375, 'touch'), (1280, 720, 'keyboard')):
+        page = Page(browser, width, height, '?station=cpu&dpr=.2', has_touch=way == 'touch', reduced_motion='reduce')
+        hand = page.context.new_cdp_session(page.page)
+
+        def touch(kind, *at):
+            hand.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': at[0], 'y': at[1]}] if at else []})
+
+        def drag(start, end, drop=True):
+            path = [(start[0] + (end[0] - start[0]) * i / 8, start[1] + (end[1] - start[1]) * i / 8) for i in range(9)]
+            if way == 'mouse':
+                page.page.mouse.move(*path[0])
+                page.page.mouse.down()
+                for at in path[1:]:
+                    page.page.mouse.move(*at)
+                page.page.mouse.up()
+                return
+            touch('touchStart', *path[0])
+            for at in path[1:]:
+                touch('touchMove', *at)
+            if drop:
+                touch('touchEnd')
+
+        def begin():
+            page.run("toStep(guide.steps.findIndex(step => step.name === '換你排'));")
+            page.page.wait_for_function("() => guide.sortable && [...document.querySelectorAll('#acts button')].some(node => node.textContent === '照這個順序做')", timeout=60000)
+            page.page.wait_for_timeout(900)
+        for target in ORDERS:
+            begin()
+            for turn in range(6):
+                now, spots = page.run(ORDER), page.run(WHERE)
+                if now == list(target):
+                    break
+                slot = next(i for i in range(3) if now[i] != target[i])
+                if way == 'keyboard':
+                    page.run('guide.pins[value].focus()', target[slot])
+                    page.page.keyboard.press('ArrowLeft')
+                else:
+                    goal = spots[now[slot]]
+                    drag(spots[target[slot]], (goal[0] - 12, goal[1]))
+                page.page.wait_for_timeout(700)
+            got = page.run(ORDER)
+            held = page.run("return [table.state.held, document.body.classList.contains('carrying')]")
+            page.run("[...document.querySelectorAll('#acts button')].find(node => node.textContent === '照這個順序做').click()")
+            page.page.wait_for_function("() => guide.step.name === '比比看' && !guide.busy && document.querySelectorAll('#acts button').length", timeout=60000)
+            right, words = page.run("const plan = simulateManual(CPU_JOBS, value); return [plan.avgWaiting, document.querySelector('#say').textContent]", list(target))
+            if got != list(target) or held != [None, False] or str(round(right, 1)).removesuffix('.0') + '秒' not in words:
+                wrong.append((width, height, way, target, got, held, right, words))
+        if way == 'touch':
+            begin()
+            was, spots = page.run(ORDER), page.run(WHERE)
+            drag(spots[was[2]], spots[was[0]], drop=False)
+            turned(page, (height, width), 700)
+            touch('touchCancel')
+            page.page.wait_for_timeout(700)
+            after = page.run("return [table.state.held, document.body.classList.contains('carrying'), table.state.order.slice().sort().join()]")
+            tidy = page.run(FITS + 'return FITS().bad')
+            spots, was = page.run(WHERE), page.run(ORDER)
+            drag(spots[was[1]], (spots[was[0]][0] - 12, spots[was[0]][1]))
+            page.page.wait_for_timeout(700)
+            if after != [None, False, 'P1,P2,P3'] or tidy or page.run(ORDER) != [was[1], was[0], was[2]]:
+                wrong.append((width, height, way, '拖到一半轉過去', after, tidy, was, page.run(ORDER)))
+        if page.errors:
+            wrong.append((width, height, page.errors))
+        page.close()
+    check('第1站六種順序都真的用滑鼠拖、手指拖、鍵盤排得出來，按下去算的就是那一種，拖到一半轉方向也不會卡在手上', not wrong, wrong)
+
+
+def test_ink(browser):
+    INK = """const s = table.stage.pages.state, on = kind => kind.visible === undefined ? null : kind; return { ink: s.ink, leave: s.leave, kept: s.kept, how: s.how, ram: s.ink > .5 && s.leave < .5, ssd: s.kept > .5, plates: PLATE(), say: document.querySelector('#say').textContent, note: document.querySelector('#note').textContent }"""
+    wrong = []
+    for width, height, quiet in ((375, 667, True), (1280, 720, False), (667, 375, False)):
+        for how, word in (('drop', '直接丟掉'), ('save', '先存回SSD')):
+            page = Page(browser, width, height, reduced_motion='reduce' if quiet else 'no-preference')
+            page.run(CLOCK + TRUTH + DESK + REACH + "const settle0 = SETTLE; window.SETTLE = () => { settle0(); for (let i = 0; i < 12; i++) T1(); };")
+            where = '%d×%d，%s' % (width, height, word)
+            page.run("openStation('page'); toStep(AT('畫一筆')); SETTLE(); HIT('畫一筆'); SETTLE(); HIT(value); SETTLE();", word)
+            want = {'ram': False, 'ssd': how == 'save'}
+
+            def same(name, scene=want, says=None):
+                now = page.run(INK)
+                if any(now[key] != scene[key] for key in scene) or (says and says not in now['say'] + now['note']):
+                    wrong.append((where, name, now))
+            same('8/9結果')
+            page.run("HIT('這些東西叫什麼'); SETTLE();")
+            same('接到9/9')
+            page.run("HIT('對照專有名詞'); SETTLE();")
+            same('打開專有名詞', {'ram': True, 'ssd': False}, '剛畫完、還沒存的那一刻')
+            if not any('改過的分頁' in text for text in page.run('return PLATE()')):
+                wrong.append((where, '打開專有名詞，沒有標改過的那一份', page.run('return PLATE()')))
+            if len(page.run('return PLATE()')) != 4:
+                wrong.append((where, '四個名詞沒有都看得到', page.run('return PLATE()')))
+            page.run("HIT('收起專有名詞'); SETTLE();")
+            same('收起專有名詞')
+            page.run("toStep(guide.index - 1, true); SETTLE();")
+            same('退回8/9')
+            page.run("document.querySelector('#again').click(); SETTLE();")
+            same('8/9重播')
+            page.run("HIT('這些東西叫什麼'); SETTLE();")
+            same('重播後接到9/9')
+            page.run("toStep(guide.index - 1, true); SETTLE(); HIT('換另一種試試'); SETTLE(); HIT(value); SETTLE(); HIT('這些東西叫什麼'); SETTLE();", '直接丟掉' if how == 'save' else '先存回SSD')
+            same('換另一種再接到9/9', {'ram': False, 'ssd': how != 'save'})
+            if page.errors:
+                wrong.append((where, page.errors))
+            page.close()
+    check('第3站畫的那一筆：丟掉、先存，接到9/9、開關專有名詞、退回、重播、換另一種，桌上的SSD和記憶體都接得起來，換成還沒存的那一刻會說', not wrong, wrong)
+
+
 def stations_on_disk():
     found = {}
     for path in sorted(HERE.parent.glob('task*/index.html')):
@@ -1955,7 +2293,7 @@ def test_entries(browser):
     disk = stations_on_disk()
     check('要檢查的主站跟資料夾對得起來，一站都沒有漏', list(disk.values()) == list(ENTRIES), (disk, list(ENTRIES)))
     wrong, moved, home = [], [], []
-    for width, height in ((1280, 720), (390, 844), (320, 568), (844, 390)):
+    for width, height in [item[:2] for item in SCREENS] + [(640, 360), (740, 360), (932, 430)]:
         page = Page(browser, width, height)
         page.run(CLOCK)
         begin = "openStation('intro'); SETTLE(); toStep(AT('換你來當')); SETTLE(); STEP(.3);"
@@ -1997,7 +2335,7 @@ def test_entries(browser):
         if got != [name, ENTRIES[name][2]] or chapter[0] != name:
             home.append((number, name, got, chapter))
     page.close()
-    check('導覽最後，每一個主站都有一個入口，寫的是那一站的問題，會用到的零件一起亮，4種畫面都看得到也點得到', not wrong, wrong)
+    check('導覽最後，每一個主站都有一個入口，寫的是那一站的問題，會用到的零件一起亮，17種畫面都看得到也點得到', not wrong, wrong)
     check('導覽最後的入口用滑鼠和鍵盤都真的會走到那一站的第一步，亮的零件也收掉', not moved, moved)
     check('首頁下面和上面的章節列，每一個主站也都走得到同一站', not home, home)
 
@@ -2131,7 +2469,7 @@ def test_page(browser):
     names = plain.replace('\u00a0', ' ') + page.run(TOLD)
     page.run("PRESS('收起專有名詞'); SETTLE();")
     check('專有名詞可以收起來，回到原本那一頁', page.run(TOLD) == plain, page.run(TOLD))
-    check('按了對照專有名詞才出現其他名詞，也說了有空格就不用換掉誰、一頁的大小都一樣', all(word in names for word in ('Page Replacement', 'Page Fault', 'Frame', 'Dirty Page', 'FIFO', 'LRU', '大小都一樣', '不用換掉誰')), names)
+    check('按了對照專有名詞才出現其他名詞，也說了有空格就誰都不用搬、一頁的大小都一樣', all(word in names for word in ('Page Replacement', 'Page Fault', 'Frame', 'Dirty Page', 'FIFO', 'LRU', '大小都一樣', '誰都不用搬')), names)
     page.run("document.querySelector('#brand').click(); SETTLE();")
     home = page.run('return [app.mode, table.state.mat]')
     page.run("openStation('page'); SETTLE(); toStep(guide.steps.length - 1, true); SETTLE();")
@@ -2175,7 +2513,7 @@ def test_turn(browser):
         after = [page.text('#say'), page.run(names), page.run('return GEO().cells.join()'), page.run("return document.querySelector('#twins').hidden")]
         if good[0] != '對，要等。第4段還沒播，要留著' or good[1] != ['播放一段', '搬走會怎樣？'] or good[3] != desk or '空了，播放要等。滿了，下載要等' != after[0] or after[1] != ['再玩一次', '搬走會怎樣？', '真的下載一次看看'] or after[2] != '7,5,6' or not after[3]:
             wrong.append((size, '選等', good, after))
-        if not good[2] or len(good[2]) != 2 or [item[2] for item in good[2]] != [0, 1] or not all(item[3] and min(item[1]) > 3 for item in good[2]) or 'SSD還有一份' not in good[2][0][0] or '只有這份' not in good[2][1][0]:
+        if not good[2] or len(good[2]) != 2 or [item[2] for item in good[2]] != [0, 1] or not all(item[3] and min(item[1]) > 3 for item in good[2]) or 'SSD還有一份' not in good[2][0][0] or '不會再下載' not in good[2][1][0]:
             shape.append((size, good[2]))
         page.run("HIT('搬走會怎樣'); SETTLE();")
         extra = [page.text('#say'), page.run(names)]
@@ -2368,12 +2706,12 @@ def test_waiting(browser):
             off.append((size, '播完', end))
         page.run("HIT('再試一次'); SETTLE(); HIT('改成時間自己走'); STEP(2);")
         live = page.run("return [document.querySelector('#hurry').hidden, document.querySelector('#again').textContent, document.querySelector('#say').textContent, [...document.querySelectorAll('#acts button')].map(node => node.textContent)]")
-        back = page.run("HIT('改成一秒一秒'); STEP(4); const out = [TANK().at, guide.busy, guide.step.going, [...document.querySelectorAll('#acts button')].map(node => node.textContent)]; HIT('改成時間自己走'); STEP(2); return out")
+        back = page.run("HIT('重來，一秒一秒等'); STEP(4); const out = [TANK().at, guide.busy, guide.step.going, [...document.querySelectorAll('#acts button')].map(node => node.textContent)]; HIT('改成時間自己走'); STEP(2); return out")
         if back != [0, False, False, ['先等1秒', '改成時間自己走']]:
             off.append((size, '改成一秒一秒以後桌上還在走', back))
         page.run("HIT('現在開始播'); STEP(1);")
         play = page.run("return [document.querySelector('#hurry').hidden, guide.busy]")
-        if live != [True, '暫停', '注意還存著幾段，決定什麼時候開始播', ['現在開始播', '改成一秒一秒']] or play != [False, True]:
+        if live != [True, '暫停', '注意還存著幾段，決定什麼時候開始播', ['現在開始播', '重來，一秒一秒等']] or play != [False, True]:
             off.append((size, '時間自己走', live, play))
         if page.errors:
             off.append((size, page.errors))
@@ -4053,7 +4391,7 @@ TESTS = {
         test_p0, test_lab, test_sync_lab, test_lock_lab, test_page_lab, test_stream_lab, test_edges, test_pages, test_readme,
     ],
     'SOFT': [
-        test_loading, test_about, test_home, test_answer, test_choose, test_guide, test_sync, test_lock, test_watch, test_moves, test_controls, test_routes, test_waiting, test_stale, test_cues, test_return, test_halfway,
+        test_loading, test_about, test_home, test_answer, test_choose, test_guide, test_sync, test_lock, test_watch, test_moves, test_controls, test_routes, test_waiting, test_rotate, test_gate, test_dragging, test_ink, test_branches, test_stale, test_cues, test_return, test_halfway,
         test_phone, test_again, test_intro, test_entries, test_page, test_stream, test_turn, test_cards, test_tokens, test_stream_rest, test_causes, test_truth, test_scenes, test_steady, test_ruler, test_chapters, test_same, test_reason, test_measure,
         test_leave, test_sound, test_header, test_calm, test_redraw, test_terms, test_framing, test_labels,
     ]

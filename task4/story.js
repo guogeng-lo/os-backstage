@@ -91,7 +91,7 @@ function streamStory() {
     box.style.minHeight = '';
     Object.assign(guide, { busy: false, replay: () => {} });
     const heights = cards.map(([title, note, ...buttons]) => { tell(title, note); offer(...buttons); return box.offsetHeight; });
-    const most = Math.max(least, ...heights), grow = value => { box.style.minHeight = value + 'px'; };
+    const turn = guide.turns, most = Math.max(least, ...heights), grow = value => { if (guide.turns === turn) box.style.minHeight = value + 'px'; };
     Object.assign(guide, { ended: ended, replay: null });
     guide.settle = Math.abs(most - now) > 2 && !calm() ? before + 380 : 0;
     if (most <= now + 2) { grow(most); layout(); return; }
@@ -118,7 +118,7 @@ function streamStory() {
     const f = now();
     if (desk().hum) return [desk().hum, false];
     if (f.stuck) return ['轉圈圈，等第' + ((f.shown || 0) + 1) + '段', true];
-    if (!f.shown) return ['還沒開始播', false];
+    if (!f.shown) return [squeezed() && narrow() ? '還沒播' : '還沒開始播', false];
     if (f.shown === desk().total && !f.step) return ['播完了', false];
     return [desk().brief ? '播放中' : '播第' + f.shown + '段', false];
   }
@@ -148,7 +148,7 @@ function streamStory() {
     const photo = table.stage.pages.art(5), part = [92, 188, 288], film = table.stage.stream.art(n);
     box.append(
       el('figure', {}, el('div', {}, thumb(photo, '記憶體', part), thumb(photo, 'SSD', part)), el('figcaption', {}, el('b', {}, '沒改過的照片'), 'SSD還有一份，再拿就好')),
-      el('figure', {}, el('div', {}, thumb(film, '暫存區'), el('span', { class: 'none' }, el('u'), el('i', {}, '沒有'))), el('figcaption', {}, el('b', {}, '還沒播的第' + n + '段'), '只有這份，搬走就沒了')));
+      el('figure', {}, el('div', {}, thumb(film, '暫存區'), el('span', { class: 'none' }, el('u'), el('i', {}, '沒有'))), el('figcaption', {}, el('b', {}, '還沒播的第' + n + '段'), '這題丟了，不會再下載')));
   }
 
   function moment(second) {
@@ -214,7 +214,7 @@ function streamStory() {
       unlit();
       lay(film(1).steps, 3.24, { ruler: 0, marks: 0 });
       label([
-        { at: '@net', text: narrow() ? '還在下載' : '第3段還在下載', when: plain },
+        { at: '@net', text: () => (narrow() ? '還在下載' : '第3段還在下載'), when: plain },
         { at: '@screen', text: () => screenSay()[0], look: 'hot', when: plain }
       ]);
       const done = () => {
@@ -251,8 +251,8 @@ function streamStory() {
       this.fresh();
       lay(replayBuffer(this.ops, SLOTS, TOTAL).steps, 0, { net: [] });
       label([
-        { at: '@net', text: narrow() ? '下載：放進去' : '下載：負責放進去', when: () => plain() && shown > 0 },
-        { at: '@screen', text: narrow() ? '播放：拿出來' : '播放：負責拿出來', when: () => plain() && shown > 2 },
+        { at: '@net', text: () => (narrow() ? '下載：放進去' : '下載：負責放進去'), when: () => plain() && shown > 0 },
+        { at: '@screen', text: () => (narrow() ? '播放：拿出來' : '播放：負責拿出來'), when: () => plain() && shown > 2 },
         { at: '@tray', text: '暫存區：先放在這裡', look: 'low', when: () => plain() && shown > 1 }
       ]);
       const done = () => { plates(); guide.replay = () => this.meet(); this.say(); };
@@ -324,7 +324,7 @@ function streamStory() {
         if (was.playing === 'wait' && last.playing !== 'wait') { this.seen.empty = true; this.last = 'empty'; }
         if (was.blocked && !last.blocked) { this.seen.full = true; this.last = 'full'; }
         if (this.goal() !== goal) this.wrong = 0;
-        if (last.blocked && !answered) { this.filled = this.ops.slice(); this.packed = true; this.tall = $('#guide').offsetHeight; toStep(beside(1)); return; }
+        if (last.blocked && !answered) { this.filled = this.ops.slice(); this.packed = true; this.tall = $('#guide').offsetHeight; this.turn = guide.turns; toStep(beside(1)); return; }
         this.say();
         refocus(focus);
       };
@@ -351,9 +351,9 @@ function streamStory() {
         this.say();
         return;
       }
-      const kept = this.carried = hands.packed;
-      if (kept && !guide.jump && hands.tall) $('#guide').style.minHeight = hands.tall + 'px';
-      least = kept && !guide.jump ? hands.tall || 0 : 0;
+      const kept = this.carried = hands.packed, tall = hands.turn === guide.turns ? hands.tall || 0 : 0;
+      if (kept && !guide.jump && tall) $('#guide').style.minHeight = tall + 'px';
+      least = kept && !guide.jump ? tall : 0;
       answered = this.shown = this.showing = false;
       this.fresh(kept ? hands.seen : { empty: true, full: false });
       this.ops = kept ? hands.ops.slice() : PACKED.slice();
@@ -390,7 +390,8 @@ function streamStory() {
         tape,
         { at: '@old' + put.to, text: '第' + lost + '段被蓋掉了', look: 'hot', when: held },
         { at: '@out', text: '現在應該播第' + lost + '段', look: 'hot low', when: () => plain() && guide.busy && now().shown === late && desk().at < start + 2.1 },
-        { at: cramped() ? '@late' : '@tape' + steps.filter(step => step.play !== null).length, text: '順序錯了', look: cramped() ? 'hot' : 'hot left', when: () => plain() && desk().at >= end - .01 }
+        { at: '@late', text: '順序錯了', look: 'hot', when: () => narrow() && plain() && desk().at >= end - .01 },
+        { at: '@tape' + steps.filter(step => step.play !== null).length, text: '順序錯了', look: 'hot left past', when: () => !narrow() && plain() && desk().at >= end - .01 }
       ], cramped);
       const leave = { text: at ? '回到剛才，改成等' : '回到剛才', act: () => {
         twins();
@@ -514,7 +515,7 @@ function streamStory() {
       hold();
       guide.asking = true;
       watch('注意還存著幾段，決定什麼時候開始播');
-      offer({ text: '現在開始播', act: () => this.start() }, { quiet: true, text: '改成一秒一秒', act: () => { this.live = false; this.begin(); } });
+      offer({ text: '現在開始播', act: () => this.start() }, { quiet: true, text: '重來，一秒一秒等', act: () => { this.live = false; this.begin(); } });
       rollTo(plan.latest, () => { this.saved = plan.latest; this.start(); }, .9);
     },
     start() {
@@ -653,8 +654,8 @@ function streamStory() {
       label([
         { at: '@row0', text: () => (told ? '按下去就播：先等1秒，途中等3秒' : '按下去就播'), look: 'head start', when: ready },
         { at: '@row1', text: '先等4秒，途中不用等', look: 'head start', when: () => ready() && desk().morph > .98 },
-        { at: '@tail0,13', text: innerWidth < 340 ? '14秒播完' : '第14秒播完', look: 'hot side beside', when: () => ready() && (desk().morph < .01 || desk().morph > .98) },
-        { at: '@tail1,13', text: innerWidth < 340 ? '14秒播完' : '第14秒播完', look: 'hot side beside', when: () => ready() && desk().morph > .98 }
+        { at: '@tail0,13', text: () => (innerWidth < 340 ? '14秒播完' : '第14秒播完'), look: 'hot side beside', when: () => ready() && (desk().morph < .01 || desk().morph > .98) },
+        { at: '@tail1,13', text: () => (innerWidth < 340 ? '14秒播完' : '第14秒播完'), look: 'hot side beside', when: () => ready() && desk().morph > .98 }
       ]);
       const done = () => {
         guide.replay = () => { hold(); watch('4塊等待會跑到哪裡？'); desk().morph = 0; app.scene.wake(); wait(.8, go); };
@@ -1125,7 +1126,7 @@ level([...asks, this.secs(), { choice: true, text: '會' }, { choice: true, text
       if (!key) $('#guide').style.minHeight = '';
       this.key = key;
       const on = () => plain() && desk().cards > .9, group = GROUPS[key];
-      const word = ([at, text, plainWord, look]) => ({ at: at, text: (plainWord && !narrow() ? plainWord + ' ' : '') + text, look: look, when: on });
+      const word = ([at, text, plainWord, look]) => ({ at: at, text: () => (plainWord && !narrow() ? plainWord + ' ' : '') + text, look: look, when: on });
       if (group) { label(group.at.map(word)); tell(...group.say); } else {
         label([word(['@net', '生產者']), word(['@screen', '消費者'])]);
         tell('這叫生產者消費者問題', '下載一直做新的，是生產者。播放一直拿去用，是消費者。中間的位子有限，兩邊才要互相等。');

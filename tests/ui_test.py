@@ -2089,7 +2089,7 @@ BRANCH = """window.PICKS = () => [...document.querySelectorAll('#acts button, #o
 
 def test_branches(browser):
     wrong, cut, heads, stuck, tiny, count = [], [], [], [], [], {}
-    for width, height in ((320, 568), (375, 667), (667, 375), (844, 390), (640, 360), (1280, 720)):
+    for width, height in ((320, 568), (375, 667), (667, 375), (844, 390), (640, 360), (667, 331), (750, 342), (1280, 720)):
         page = Page(browser, width, height)
         page.run(CLOCK + FITS + BRANCH + "document.head.append(Object.assign(document.createElement('style'), { textContent: '*, *::before, *::after { transition: none !important; animation: none !important; }' }));")
         for station in ('intro', 'cpu', 'sync', 'lock', 'page', 'stream'):
@@ -2110,18 +2110,18 @@ def test_branches(browser):
                     seen.add(got[1])
                     wrong += [(*where, got[2])] if got[2] else []
                     if got[3]:
-                        (tiny if (width, height) == (640, 360) else cut).append((*where, got[3]))
+                        (tiny if (width, height) in ((640, 360), (667, 331)) else cut).append((*where, got[3]))
                     heads += [(*where, got[4])] if got[4] else []
                     paths += [path + [text] for text in got[5]] if len(path) < 6 else []
                 count[station] = count.get(station, 0) + len(seen)
         stuck += [(width, height, page.errors)] if page.errors else []
         page.close()
     total = sum(count.values())
-    check('6種畫面大小，每一步能按的都按過（%d種畫面），說明和按鈕都看得到、按得到' % total, not wrong and total > 1500, (wrong, count))
-    check('5種畫面大小，每一條岔路停下來，名牌都沒有藏著、跑出去、互相蓋住', not cut, cut)
+    check('8種畫面大小，每一步能按的都按過（%d種畫面），說明和按鈕都看得到、按得到' % total, not wrong and total > 1500, (wrong, count))
+    check('6種畫面大小，每一條岔路停下來，名牌都沒有藏著、跑出去、互相蓋住', not cut, cut)
     check('每一條岔路的說明，標點都沒有跑到一行的最前面', not heads, heads)
     check('每一條岔路都停得下來，按鈕跟開頭走一樣，沒有程式錯誤', not stuck, stuck)
-    check('640×360又窄又矮，每一條岔路停下來，名牌也都看得到，沒有收起來', not tiny, tiny)
+    check('640×360和667×331又窄又矮，每一條岔路停下來，名牌也都看得到，沒有收起來', not tiny, tiny)
 
 
 def test_gate(browser):
@@ -4159,7 +4159,7 @@ SEEN = """() => { const list = [...document.querySelectorAll('.plate.on:not(.asi
   return { plates: list.map(node => node.textContent), tabs: [...document.querySelectorAll('#acts .choice.on')].map(node => node.textContent), open: document.querySelector('#acts [aria-expanded]') ? document.querySelector('#acts [aria-expanded]').getAttribute('aria-expanded') : null, say: document.querySelector('#say').textContent, drawn: window.DRAWN }; }"""
 
 
-def test_sides(browser):
+def test_squat(browser):
     wrong, cards = [], 0
     for width, height, zoom in SCREENS + [(640, 360, 1), (667, 331, 1), (750, 342, 1)]:
         page = Page(browser, width, height, '?dpr=.2')
@@ -4181,6 +4181,23 @@ def test_sides(browser):
         wrong += [(width, height, error) for error in page.errors]
         page.close()
     check('死結那一頁和四種改法（%d種大小，%d張）：A和B都有寫名字，掛在自己的托盤上，沒有跑出去或疊在一起' % (len(SCREENS) + 3, cards), not wrong, wrong)
+    wrong = []
+    page = Page(browser, 667, 331, '?dpr=.2')
+    page.run(CLOCK + "openStation('stream'); SETTLE(); toStep(AT('差在哪裡')); SETTLE();")
+    where = "return [getComputedStyle(document.querySelector('#note'), '::before').content.replace(/\"/g, ''), [...document.querySelectorAll('.plate.on:not(.aside)')].map(node => node.textContent).find(text => text.includes('秒播完')) || '']"
+    for start in (3, 4, 5):
+        row = by_second(CAUSE_NETS['什麼時候播'], 10, 3, start)
+        told = '存了%d段，途中等%d秒，第%d秒播完' % (row['rows'][start - 1]['count'], row['waited'], row['end'])
+        page.run("HIT(value + '秒'); SETTLE();", start)
+        for size in ((667, 331), (375, 667), (667, 331), (1280, 720)):
+            turned(page, size, 200)
+            page.run('STEP(1)')
+            now = page.run(where)
+            if now != ([told + '。', ''] if size == (667, 331) else ['none', '先等%d秒，' % start + told]):
+                wrong.append((start, size, now, told))
+        turned(page, (667, 331), 200)
+    check('第4站第5步等了幾秒、第幾秒播完：很矮的手機寫在說明裡，轉成別的方向回到桌上，數字跟另外算的一樣', not wrong and not page.errors, (wrong, page.errors))
+    page.close()
 
 
 def ways(browser, size, start):
@@ -4502,7 +4519,7 @@ TESTS = {
     'SOFT': [
         test_loading, test_about, test_home, test_answer, test_choose, test_guide, test_sync, test_lock, test_watch, test_moves, test_controls, test_routes, test_waiting, test_rotate, test_gate, test_dragging, test_ink, test_branches, test_stale, test_cues, test_return, test_halfway,
         test_phone, test_again, test_intro, test_entries, test_page, test_stream, test_turn, test_cards, test_tokens, test_stream_rest, test_causes, test_truth, test_scenes, test_steady, test_ruler, test_chapters, test_same, test_reason, test_measure,
-        test_leave, test_sound, test_header, test_calm, test_redraw, test_terms, test_ways, test_sides, test_framing, test_labels,
+        test_leave, test_sound, test_header, test_calm, test_redraw, test_terms, test_ways, test_squat, test_framing, test_labels,
     ]
 }
 

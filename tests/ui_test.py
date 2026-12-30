@@ -1531,7 +1531,8 @@ def test_cues(browser):
     check('10種畫面大小（含320×568、橫放的667×375、740×360、844×390），名牌都沒有跑出畫面、離教具太遠，停下來的時候也沒有還藏著的', not roomy(rest), roomy(rest))
     check('10種畫面大小，途中的短字都看得到，沒有整段都被讓開', not roomy(brief), roomy(brief))
     check('11種畫面大小，每一站的每一步都量到了', not missed, missed)
-    limit('640×360又窄又矮，有的名牌放不下，會先收起來', [row for row in rest + brief if row[:2] in tight])
+    small = [row for row in rest + brief if row[:2] in tight]
+    check('640×360又窄又矮，每一站的每一步，名牌也都看得到，沒有收起來', not small, small)
     check('名牌：沒有程式錯誤', page.errors == [], page.errors)
 
 
@@ -2074,7 +2075,7 @@ def test_rotate(browser):
     check('六站主線每一次停下來、動畫跑到一半、暫停的時候轉方向，說明、按鈕都在畫面裡也按得到（9種轉法，%d種畫面）' % count, not bad and count > 3000, bad)
     check('轉過去以後的說明卡，不會比一開始就用那個大小走到同一題還高', not tall, tall)
     check('轉過去以後，桌上的名牌跟一開始就用那個大小走到同一題一樣，沒有藏起來的', not hung, hung)
-    limit('手機橫放、網址列又還在的時候（高331和342），有的名牌放不下會先收起來，說明和按鈕都還在', faint)
+    check('手機橫放、網址列又還在的時候（高331和342），六站主線停下來，名牌也都看得到，沒有收起來', not faint, faint)
 
 
 BRANCH = """window.PICKS = () => [...document.querySelectorAll('#acts button, #orders button, #causes button')].filter(node => !node.disabled && node.getClientRects().length);
@@ -2120,7 +2121,7 @@ def test_branches(browser):
     check('5種畫面大小，每一條岔路停下來，名牌都沒有藏著、跑出去、互相蓋住', not cut, cut)
     check('每一條岔路的說明，標點都沒有跑到一行的最前面', not heads, heads)
     check('每一條岔路都停得下來，按鈕跟開頭走一樣，沒有程式錯誤', not stuck, stuck)
-    limit('640×360又窄又矮，岔路上也有名牌放不下，會先收起來', tiny)
+    check('640×360又窄又矮，每一條岔路停下來，名牌也都看得到，沒有收起來', not tiny, tiny)
 
 
 def test_gate(browser):
@@ -3074,7 +3075,7 @@ GENERAL = """
 下面｜在等的那一邊什麼都不用做，另一邊做完，它就自己接下去。
 下面｜多#個位子，會不會更早播完？
 下面｜多#個位子，會不會比較順？
-下面｜多了#個位子，結果一模一樣
+下面｜#個和#個位子，都在第#秒播完
 下面｜如果直播一直繼續，先存的最後還是會用完
 下面｜它們各做各的，靠牌子知道什麼時候該等
 下面｜它手上沒有牌，不能拿。讓下載做一段，看看會怎樣。
@@ -3151,7 +3152,7 @@ GENERAL = """
 下面｜這裡沒有另外加鎖（Mutex）
 下面｜還沒播的第#段不見了，播成#、#、#
 下面｜那先等#秒的那一次呢？把這#塊都搬到最前面看看。
-下面｜都先等#秒，兩邊同一時間最多都只存#段，#個位子就夠放，所以一樣第#秒開始播、第#秒播完。下載或播放的快慢不一樣，需要幾段也會變。
+下面｜都先等#秒，同一時間最多都只存#段，#個位子就夠放，所以一樣第#秒開始播。下載或播放快慢不同，需要幾段也會變。
 下面｜都沒有人來拿走的話，可以連續放幾段？
 下面｜開始前等#秒，途中等#秒，一共#秒
 下面｜開始播之前等的也要算。
@@ -3445,7 +3446,7 @@ def test_stream_rest(browser):
     check('6個位子先等6秒剛好撐過去，說得出5段再加1段是怎麼來的，6段有說是要第7秒開始播才需要', all(word in said(page) for word in ('斷線時用了5段', '第7段還沒下載好', '還要多準備1段', '想在第7秒開始播，又一路播完，這次就得先存6段')) and '這一題需要' not in said(page), said(page))
     page.run(MAIN)
     rows = page.run('return TANK().rows.map(row => [row.steps.map(step => step.play).join(), Math.max(...row.steps.map(step => step.count))])')
-    check('多6個位子結果一模一樣，說得出最多只用到幾段，也說這個數字會跟著快慢變', '一模一樣' in said(page) and '一樣第7秒開始播、第16秒播完' in said(page) and rows[0] == rows[1] and '同一時間最多都只存%d段' % rows[1][1] in said(page) and '快慢不一樣，需要幾段也會變' in said(page), (said(page), rows))
+    check('6個和12個位子結果一樣：標題就說得出兩排各是幾個位子、第幾秒播完，跟模擬算的一樣，也說最多只用到幾段、快慢不同會變', [page.text('#say')] * 2 == ['6個和12個位子，都在第%d秒播完' % by_second(CAUSE_NETS['一次斷5秒'], 10, slots, 6)['end'] for slots in (6, 12)] and '一樣第7秒開始播' in said(page) and rows[0] == rows[1] and '同一時間最多都只存%d段' % rows[1][1] in said(page) and '快慢不同，需要幾段也會變' in said(page), (said(page), rows))
     page.run(MAIN)
     intro = [said(page), page.run('return PLATE()')]
     slow = page.run("HIT('播播看'); const cut = []; let half = null; for (let i = 0; i < 1500 && guide.busy; i++) { T1(); const g = GEO(); if (g.cut || PLATE().some(text => text.includes('斷')) || document.querySelector('#say').textContent.includes('斷')) cut.push(TANK().at); if (!half && TANK().at > .9) half = [g, PLATE(), TANK().ops[0].link, TANK().ops[0].part]; } SETTLE(); return [cut, half, TANK().ops.filter(step => step.link === 'cut').length]")
@@ -4158,6 +4159,107 @@ SEEN = """() => { const list = [...document.querySelectorAll('.plate.on:not(.asi
   return { plates: list.map(node => node.textContent), tabs: [...document.querySelectorAll('#acts .choice.on')].map(node => node.textContent), open: document.querySelector('#acts [aria-expanded]') ? document.querySelector('#acts [aria-expanded]').getAttribute('aria-expanded') : null, say: document.querySelector('#say').textContent, drawn: window.DRAWN }; }"""
 
 
+def test_sides(browser):
+    wrong, cards = [], 0
+    for width, height, zoom in SCREENS + [(640, 360, 1), (667, 331, 1), (750, 342, 1)]:
+        page = Page(browser, width, height, '?dpr=.2')
+        page.run(CLOCK + "openStation('lock'); SETTLE(); toStep(AT('死結')); SETTLE();")
+        look = """const lie = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+          const list = [...document.querySelectorAll('.plate.on:not(.aside)')].map(node => ({ text: node.textContent, side: node.classList.contains('a') ? 'A' : node.classList.contains('b') ? 'B' : '', box: node.getBoundingClientRect() }));
+          const head = document.querySelector('header').getBoundingClientRect().bottom, card = document.querySelector('#guide').getBoundingClientRect().top;
+          return ['A', 'B'].flatMap(who => { const mine = list.filter(item => item.side === who), at = app.scene.anchor('@hand' + who);
+            if (mine.length !== 1 || !mine[0].text.startsWith(who)) return [who + '沒有名字：' + mine.map(item => item.text)];
+            const { box, text } = mine[0], middle = (box.left + box.right) / 2, other = app.scene.anchor('@hand' + (who === 'A' ? 'B' : 'A'));
+            return [box.left < 0 || box.right > innerWidth || box.top < head - 1 || box.bottom > card + 1 ? text + '跑出去' : '', list.some(item => item !== mine[0] && lie(item.box, box)) ? text + '疊到別的名牌' : '', Math.abs(middle - at.x) > Math.abs(middle - other.x) ? text + '離另一個人比較近' : ''].filter(Boolean); });"""
+        for cause in (None, 0, 1, 2, 3):
+            if cause is not None:
+                page.run("document.querySelectorAll('#causes button')[value].click(); SETTLE();", cause)
+            wrong += [(sized(width, height, zoom), cause, item) for item in page.run(look)]
+            cards += 1
+            if cause is not None:
+                page.run("HIT('回到四件事'); SETTLE();")
+        wrong += [(width, height, error) for error in page.errors]
+        page.close()
+    check('死結那一頁和四種改法（%d種大小，%d張）：A和B都有寫名字，掛在自己的托盤上，沒有跑出去或疊在一起' % (len(SCREENS) + 3, cards), not wrong, wrong)
+
+
+def ways(browser, size, start):
+    def told(page):
+        page.page.wait_for_timeout(120)
+        page.run("let t = 0; while ((guide.busy || guide.tweens.length || app.scene.moving) && t < 60) { STEP(.25); t += .25; } STEP(3);")
+
+    def opened(where):
+        page = Page(browser, *where, '?dpr=.2')
+        page.run(CLOCK + "document.head.append(Object.assign(document.createElement('style'), { textContent: '*, *::before, *::after { transition: none !important; animation: none !important; }' })); openStation('stream');")
+        told(page)
+        page.run("toStep(AT('生產者消費者'));")
+        told(page)
+        return page
+
+    def tap(page, name):
+        page.run("[...document.querySelectorAll('#acts button')].find(node => node.textContent === value).click();", name)
+        told(page)
+
+    def turn(page, where):
+        turned(page, where)
+        told(page)
+
+    def look(page):
+        return page.run("""const on = [...document.querySelectorAll('.plate.on')], card = document.querySelector('#guide');
+          return { card: Math.round(card.offsetHeight), seen: on.filter(node => !node.classList.contains('aside')).map(node => node.textContent), lost: on.filter(node => node.classList.contains('aside')).map(node => node.textContent),
+            desk: ['@net', '@screen', '@tray'].map(name => app.scene.anchor(name)).flatMap(at => [Math.round(at.x), Math.round(at.y)]) };""")
+
+    out = {name: {} for name in ('直接進入', '轉進來再展開', '展開後轉', '展開後轉再換一組換回來', '轉過再收起重開')}
+    page = opened(size)
+    tap(page, '對照專有名詞')
+    for tab in TERMS:
+        tap(page, tab)
+        out['直接進入'][tab] = look(page)
+    page.close()
+    page = opened(start)
+    turn(page, size)
+    tap(page, '對照專有名詞')
+    for tab in TERMS:
+        tap(page, tab)
+        out['轉進來再展開'][tab] = look(page)
+    tap(page, '收起專有名詞')
+    for tab in TERMS:
+        turn(page, start)
+        tap(page, '對照專有名詞')
+        tap(page, tab)
+        turn(page, size)
+        out['展開後轉'][tab] = look(page)
+        tap(page, next(name for name in TERMS if name != tab))
+        tap(page, tab)
+        out['展開後轉再換一組換回來'][tab] = look(page)
+        tap(page, '收起專有名詞')
+        tap(page, '對照專有名詞')
+        tap(page, tab)
+        out['轉過再收起重開'][tab] = look(page)
+        tap(page, '收起專有名詞')
+    out['出錯'] = page.errors
+    page.close()
+    return out
+
+
+ENTRIES = [((640, 360), (360, 640)), ((667, 331), (375, 553)), ((667, 375), (375, 667)), ((750, 342), (390, 664)), ((844, 390), (390, 844)), ((320, 568), (568, 320)), ((375, 667), (667, 375)), ((1280, 720), (1024, 768))]
+
+
+def test_ways(browser):
+    for size, start in ENTRIES:
+        out = ways(browser, size, start)
+        errors = out.pop('出錯')
+        base, flat = out['直接進入'], size[0] > size[1] and size[1] <= 430
+        same = lambda now, tab: now['seen'] == base[tab]['seen'] and abs(now['card'] - base[tab]['card']) <= 1 and all(abs(a - b) <= 2 for a, b in zip(now['desk'], base[tab]['desk']))
+        odd = [(way, tab, now, base[tab]) for way, tabs in out.items() for tab, now in tabs.items() if (flat or way != '展開後轉') and not same(now, tab)]
+        check('第4站名詞%d×%d：直接進入、轉進來再展開、%s轉過再收起重開，五組看到的都一樣' % (*size, '展開後轉、' if flat else '展開後轉再換一組、'), not odd and not errors, (odd[:3], errors))
+        lost = [(way, tab, now['lost']) for way, tabs in out.items() for tab, now in tabs.items() if now['lost'] or now['seen'] != base[tab]['seen']]
+        check('第4站名詞%d×%d：每一種進法，五組的名牌都沒有收起來' % size, not lost, lost)
+        if not flat:
+            jump = [(tab, now['card'], base[tab]['card']) for tab, now in out['展開後轉'].items() if now['card'] > base[tab]['card'] + 1]
+            check('第4站名詞%d×%d：展開後轉，說明卡只會變矮，不會多擋住桌子' % size, not jump, jump)
+
+
 def test_terms(browser):
     english = {'生產者': 'Producer', '消費者': 'Consumer', '有限的暫存區': 'Bounded Buffer', '空位': 'empty', '片段': 'full', '拿牌': 'wait()', '交牌': 'signal()'}
 
@@ -4400,7 +4502,7 @@ TESTS = {
     'SOFT': [
         test_loading, test_about, test_home, test_answer, test_choose, test_guide, test_sync, test_lock, test_watch, test_moves, test_controls, test_routes, test_waiting, test_rotate, test_gate, test_dragging, test_ink, test_branches, test_stale, test_cues, test_return, test_halfway,
         test_phone, test_again, test_intro, test_entries, test_page, test_stream, test_turn, test_cards, test_tokens, test_stream_rest, test_causes, test_truth, test_scenes, test_steady, test_ruler, test_chapters, test_same, test_reason, test_measure,
-        test_leave, test_sound, test_header, test_calm, test_redraw, test_terms, test_framing, test_labels,
+        test_leave, test_sound, test_header, test_calm, test_redraw, test_terms, test_ways, test_sides, test_framing, test_labels,
     ]
 }
 

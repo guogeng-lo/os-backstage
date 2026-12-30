@@ -1814,6 +1814,9 @@ CONTROLS = """window.CONTROLS = () => { const out = [], name = node => (node.inn
     for (let j = i + 1; j < list.length; j++) { const b = boxes[j], w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top); if (w > 1 && h > 1 && !node.contains(list[j]) && !list[j].contains(node)) out.push(own + '和「' + name(list[j]) + '」疊在一起，寬' + Math.round(w) + '高' + Math.round(h)); }
     for (const [x, y] of [[.5, .5], [.18, .22], [.82, .22], [.18, .78], [.82, .78]]) { const hit = document.elementFromPoint(a.left + a.width * x, a.top + a.height * y); if (hit !== node && !node.contains(hit)) { const up = hit && hit.closest('button, a'); out.push(own + '按下去會按到「' + (up ? name(up) : hit ? hit.id || hit.tagName : '外面') + '」'); break; } } });
   for (const id of ['say', 'note']) { const range = document.createRange(); range.selectNodeContents(document.getElementById(id)); for (const t of range.getClientRects()) list.forEach((node, i) => { const b = boxes[i]; if (t.width > 1 && Math.min(t.right, b.right) - Math.max(t.left, b.left) > 2 && Math.min(t.bottom, b.bottom) - Math.max(t.top, b.top) > 3) out.push('「' + name(node) + '」壓到說明文字'); }); }
+  /* 標點不能排到一行的最前面。一句太長、中間沒有標點的時候才會這樣 */
+  for (const id of ['say', 'note']) { const node = document.getElementById(id).firstChild; if (!node || node.nodeType !== 3) continue; const range = document.createRange(); let last = null;
+    for (let i = 0; i < node.data.length; i++) { range.setStart(node, i); range.setEnd(node, i + 1); const b = range.getClientRects()[0]; if (!b) continue; if (last !== null && b.top > last + 6 && '，。、？！：；」）'.includes(node.data[i])) out.push('「' + node.data.slice(Math.max(0, i - 8), i + 1) + '」的標點跑到下一行最前面'); last = b.top; } }
   return [...new Set(out)]; };
 document.head.append(Object.assign(document.createElement('style'), { textContent: '*, *::before, *::after { transition: none !important; animation: none !important; }' }));
 window.FOUND = []; window.KNOWN = new Set(); window.LOOKS = 0; window.BUSYLOOKS = 0;
@@ -1850,7 +1853,7 @@ def test_controls(browser):
         if page.errors:
             found.append((sized(width, height, zoom), page.errors))
         page.close()
-    check('按鈕沒有疊在一起、被蓋住、跑出畫面或把字切掉：六站、14種畫面大小和放大，動畫在跑、暫停、重播也都看（看了%d種畫面，其中%d種是一邊跑一邊有按鈕）' % (looks, busy), not found and looks > 3000 and busy >= 14, found)
+    check('按鈕沒有疊在一起、被蓋住、跑出畫面或把字切掉，標點也沒有排到行首：六站、14種畫面大小和放大，動畫在跑、暫停、重播也都看（看了%d種畫面，其中%d種是一邊跑一邊有按鈕）' % (looks, busy), not found and looks > 3000 and busy >= 14, found)
     wrong = []
     for width, height, zoom in SCREENS:
         page = Page(browser, width, height, '?station=stream&dpr=.2', device_scale_factor=zoom)
@@ -2714,7 +2717,7 @@ GENERAL = """
 下面｜先讓影片轉圈圈
 下面｜兩個Semaphore，各記各的數字
 下面｜兩次都等了#秒，也都在第#秒播完。先等完，看起來就一路順順的。
-下面｜兩邊同一時間最多都只存了#段。空位一直都夠，卡住的是下一段還沒下載好。
+下面｜兩邊同一時間最多都只存#段。空位一直都夠，卡住的是下一段還沒下載好。
 下面｜兩邊用的是同一套辦法
 下面｜再看一次
 下面｜再等多久都一樣，要有人告訴它。
@@ -3106,7 +3109,7 @@ def test_stream_rest(browser):
     check('第9步：很慢的網路，每播一段就要等', '途中轉圈9次，等了9秒，第21秒播完' in said(page), said(page))
     page.run("HIT('不會'); SETTLE();")
     rows = page.run('return TANK().rows.map(row => row.steps.map(step => step.play).join())')
-    check('12個位子還是一樣，兩排上面直接寫出轉圈幾次、第幾秒播完，說清楚空位一直都夠，卡住的是下載', '猜對了' in said(page) and rows[0] == rows[1] and '同一時間最多都只存了1段' in said(page) and '空位一直都夠，卡住的是下一段還沒下載好' in said(page) and page.run('return [...document.querySelectorAll(".plate.on")].map(node => node.textContent)') == ['3個位子：轉圈9次，第21秒播完', '12個位子：轉圈9次，第21秒播完'], (said(page), page.run('return PLATE()')))
+    check('12個位子還是一樣，兩排上面直接寫出轉圈幾次、第幾秒播完，說清楚空位一直都夠，卡住的是下載', '猜對了' in said(page) and rows[0] == rows[1] and '同一時間最多都只存1段' in said(page) and '空位一直都夠，卡住的是下一段還沒下載好' in said(page) and page.run('return [...document.querySelectorAll(".plate.on")].map(node => node.textContent)') == ['3個位子：轉圈9次，第21秒播完', '12個位子：轉圈9次，第21秒播完'], (said(page), page.run('return PLATE()')))
     looked = page.run("toStep(AT('網路很慢'), true); SETTLE(); HIT('直接看'); SETTLE(); return document.querySelector('#say').textContent")
     check('猜過再退回來按「直接看」，不會說猜對了，因為這次沒有猜', looked.startswith('一模一樣'), looked)
     page.run(MAIN)

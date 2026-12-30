@@ -1,5 +1,5 @@
 /*! OS：幕後 | Copyright (c) 2026 guogeng-lo | 保留所有權利，見LICENSE.txt */
-const guide = { paused: false, replay: null, steps: [], index: 0, step: null, tweens: [], run: null, reel: null, pins: {}, jobs: null, busy: false, over: null, sortable: false, flag: null, dims: [], labels: [] };
+const guide = { paused: false, replay: null, steps: [], index: 0, step: null, tweens: [], run: null, reel: null, pins: {}, jobs: null, busy: false, over: null, sortable: false, flag: null, dims: [], labels: [], turns: 0 };
 
 function planOf(result) {
   const seconds = {};
@@ -197,13 +197,27 @@ function offer(...buttons) {
   $('#acts').replaceChildren(...list);
   app.scene.wake();
   if (buttons.some(item => item && item.next)) guide.ended = true;
-  $('#guide').classList.toggle('stack', list.length > 2);
   $('#hurry').hidden = !guide.busy || guide.asking;
   paintAgain();
-  const room = slim() ? .42 : guide.busy && list.length && !narrow() ? .6 : 0;
-  if (room && $('#acts').offsetWidth + $('#tools').offsetWidth > $('#guide').offsetWidth * room) $('#guide').classList.add('stack');
+  fitGuide();
   const first = $('#acts .main') || $('#acts .choice:not([disabled])');
   if (first && document.activeElement !== $('#flag')) first.focus({ preventScroll: true });
+}
+function fitGuide() {
+  const card = $('#guide'), count = $('#acts').childElementCount, least = card.style.minHeight;
+  const high = under => {
+    card.classList.toggle('stack', under);
+    card.classList.remove('full');
+    if (under && short()) card.classList.toggle('full', $('#acts').lastChild.offsetTop > $('#acts').firstChild.offsetTop + 20);
+    return card.offsetHeight;
+  };
+  if (count > 2 || !count || narrow()) { high(count > 2); return; }
+  card.style.minHeight = '';
+  high(false);
+  const wide = ($('#acts').offsetWidth + $('#tools').offsetWidth) / card.offsetWidth;
+  if (guide.busy) high(wide > (slim() ? .42 : .6));
+  else { const beside = high(false); high(high(true) < beside - (short() ? 2 : 10) || (slim() && wide > .42)); }
+  card.style.minHeight = least;
 }
 function paintAgain() {
   const node = $('#again');
@@ -506,6 +520,14 @@ function yieldLabels() {
   const rank = node => (node.classList.contains('cue') ? 0 : node.classList.contains('hot') ? 1 : 2);
   const list = guide.labels.map(item => item.node).filter(node => node.classList.contains('on') && !(node.classList.contains('tip') && (narrow() || short()) && document.activeElement !== node));
   for (const node of list.sort((one, two) => rank(one) - rank(two))) {
+    if (node.classList.contains('ask')) {
+      node.style.top = '';
+      let box = node.getBoundingClientRect(), down = 0;
+      for (const b of kept) if (box.left < b.right + 4 && b.left < box.right + 4 && box.top + down < b.bottom + 4 && b.top < box.bottom + down + 4) down = b.bottom + 6 - box.top;
+      if (down) { node.style.top = down + 'px'; box = node.getBoundingClientRect(); }
+      kept.push(box);
+      continue;
+    }
     const a = node.getBoundingClientRect();
     const limit = node.classList.contains('aside') ? 0 : .04;
     const over = (b, share) => {

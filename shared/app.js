@@ -27,9 +27,10 @@ const CHAPTERS = [
 const PARTS = 6;
 const app = { lost: false, loaded: 0, wish: null, mode: 'home', station: null, camera: 'home', clock: 8, still: 0, patience: 2.5, pointing: null, done: {}, places: {}, from: {}, back: null, travel: false, spent: 0, scene: null };
 let schedule = null;
-const narrow = () => innerWidth / innerHeight < (innerWidth < 760 ? 1.4 : .9);
+const narrow = () => innerWidth / innerHeight < (innerWidth < (app.mode === 'home' ? 760 : 860) ? 1.4 : .9);
 const short = () => !narrow() && innerHeight < 520;
 const slim = () => short() && innerWidth < 760;
+const squeezed = () => short() || innerWidth < 340 || (narrow() && innerHeight < 600);
 
 function showScreen(time, stuck) {
   if (!app.scene) return;
@@ -334,7 +335,15 @@ function bind() {
     if (app.mode === 'guide' && guide.steps.length && event.key === 'ArrowRight' && !guide.busy) { const main = $('#acts .main'); if (main) main.click(); }
   });
   addEventListener('popstate', comeBack);
-  addEventListener('resize', () => { $('#guide').style.minHeight = ''; guide.room = 0; if (app.scene) app.scene.resize(); layout(); if (app.scene) app.scene.setRegion(sceneArea(), true); });
+  addEventListener('resize', () => {
+    guide.turns += 1;
+    $('#guide').style.minHeight = '';
+    guide.room = 0;
+    if (app.scene) app.scene.resize();
+    layout();
+    if (guide.step) fitGuide();
+    if (app.scene) app.scene.setRegion(sceneArea(), true);
+  });
   new ResizeObserver(() => layout()).observe($('#guide'));
 }
 

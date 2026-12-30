@@ -89,7 +89,7 @@ function streamStory() {
     const box = $('#guide'), ended = guide.ended, now = box.offsetHeight;
     guide.room = 0;
     box.style.minHeight = '';
-    Object.assign(guide, { busy: false, replay: () => {} });
+    Object.assign(guide, { busy: false, replay: guide.step.mute ? null : () => {} });
     const heights = cards.map(([title, note, ...buttons]) => { tell(title, note); offer(...buttons); return box.offsetHeight; });
     const turn = guide.turns, most = Math.max(least, ...heights), grow = value => { if (guide.turns === turn) box.style.minHeight = value + 'px'; };
     Object.assign(guide, { ended: ended, replay: null });
@@ -1026,10 +1026,10 @@ function streamStory() {
     name: '位子再多', camera: 'film', same: true,
     enter() {
       unlit();
-      const runs = [6, 12].map(slots => play(LONG_CUT, slots, 6));
-      pairUp(LONG_CUT, runs, ['6個位子', '12個位子'], {
+      const sizes = [6, 12], runs = sizes.map(slots => play(LONG_CUT, slots, 6));
+      pairUp(LONG_CUT, runs, sizes.map(slots => slots + '個位子'), {
         watch: '多6個位子，會不會更早播完？', slow: 7, next: '網路沒斷，只是很慢呢？',
-        card: ['多了6個位子，結果一模一樣', '都先等6秒，兩邊同一時間最多都只存' + most(runs[1]) + '段，6個位子就夠放，所以一樣第7秒開始播、第' + runs[1].end + '秒播完。下載或播放的快慢不一樣，需要幾段也會變。']
+        card: [sizes.join('個和') + '個位子，都在第' + runs[1].end + '秒播完', '都先等6秒，同一時間最多都只存' + most(runs[1]) + '段，6個位子就夠放，所以一樣第7秒開始播。下載或播放快慢不同，需要幾段也會變。']
       });
     }
   };
@@ -1113,7 +1113,7 @@ level([...asks, this.secs(), { choice: true, text: '會' }, { choice: true, text
     key: { tab: '鎖', at: [['@net', '一個在放'], ['@screen', '一個在拿']], say: ['這裡沒有另外加鎖（Mutex）', '一個放、一個拿，位置分開，先後有Semaphore管。要是兩個下載都要改同一個位置，就可能互相蓋掉，常見的做法是用第2站的鎖，讓它們輪流改。'] }
   };
   const terms = {
-    name: '生產者消費者', camera: 'film',
+    name: '生產者消費者', camera: 'film', mute: true,
     enter() {
       unlit();
       app.done.stream = true;
@@ -1122,7 +1122,7 @@ level([...asks, this.secs(), { choice: true, text: '會' }, { choice: true, text
     },
     walk() { $('#acts .main').click(); },
     show(key) {
-      if (key && !this.key) level(...Object.values(GROUPS).map(group => [...group.say, ...Object.values(GROUPS).map(one => ({ choice: true, tab: true, text: one.tab })), { quiet: true, icon: 'book', open: true, text: '收起專有名詞' }, { text: '回到那支影片' }]));
+      if (!this.key || this.turn !== guide.turns) { this.turn = guide.turns; if (key && !short()) level(...Object.values(GROUPS).map(group => [...group.say, ...Object.values(GROUPS).map(one => ({ choice: true, tab: true, text: one.tab })), { quiet: true, icon: 'book', open: true, text: '收起專有名詞' }, { text: '回到那支影片' }])); }
       if (!key) $('#guide').style.minHeight = '';
       this.key = key;
       const on = () => plain() && desk().cards > .9, group = GROUPS[key];

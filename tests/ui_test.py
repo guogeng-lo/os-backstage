@@ -2257,7 +2257,7 @@ def test_routes(browser):
       for (const [, n] of text.matchAll(/第(\\d+)段/g)) if (+n > 10 || +n < 1) ODD.add(text);
       const g = GEO(), list = g.cells.filter(Boolean); if (new Set(list).size !== list.length) ODD.add('格子裡有兩個一樣的：' + g.cells); if (!guide.step.showing && g.begun && list.some(n => n < g.film)) ODD.add('播過的還在格子裡：播第' + g.film + '段，格子裡是' + g.cells); };
       const all = () => { for (let i = 0; i < 1500 && (guide.busy || guide.tweens.length || app.scene.moving); i++) T1(); for (let i = 0; i < 8; i++) T1(); }; window.SETTLE = all;"""
-    NOW_ = "const g = GEO(); return { cells: g.cells, film: g.begun ? g.film : 0, spin: g.spin, say: document.querySelector('#say').textContent, note: document.querySelector('#note').textContent, step: guide.step.name, plates: PLATE(), buttons: [...document.querySelectorAll('#acts button')].map(node => node.textContent + (node.disabled ? '（關）' : '')) }"
+    NOW_ = "const g = GEO(), T = app.scene.debug.THREE, box = node => new T.Box3().setFromObject(node), bricks = table.stage.stream.vital.slice(12, 56).filter(node => node.visible).map(box), long = Math.max(0, ...bricks.map(b => Math.max(app.scene.project(b.max.clone()).x, app.scene.project(new T.Vector3(b.max.x, b.min.y, b.max.z)).x))); return { row: Math.round(long), wide: innerWidth, blocks: bricks.length, cells: g.cells, film: g.begun ? g.film : 0, spin: g.spin, say: document.querySelector('#say').textContent, note: document.querySelector('#note').textContent, step: guide.step.name, plates: PLATE(), buttons: [...document.querySelectorAll('#acts button')].map(node => node.textContent + (node.disabled ? '（關）' : '')) }"
     wrong, asked, late = [], [], []
     for width, height, quiet in ((1280, 720, False), (375, 667, False), (1280, 720, True)):
         size = '%d×%d%s' % (width, height, '，減少動態' if quiet else '')
@@ -2266,7 +2266,7 @@ def test_routes(browser):
 
         def same(name, count, presses):
             now, want = page.run(NOW_), tray_after(presses)
-            if now['cells'] != want['cells'] or now['film'] != want['shown'] or now['spin'] != want['thirsty']:
+            if now['cells'] != want['cells'] or now['film'] != want['shown'] or now['spin'] != want['thirsty'] or now['row'] > now['wide'] or not now['blocks']:
                 wrong.append((size, name, count, now, want))
             return now, want
         for name, route in ROUTES.items():

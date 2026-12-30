@@ -646,7 +646,7 @@ def test_pages(browser):
 def test_readme(browser):
     root = PAGE.parent
     if not (root / 'README.md').exists():
-        absent(['網站、package.json和CHANGELOG寫的版本一樣', 'README測試紀錄的14個連結打開都是那一題，結果和表格一樣'], '這個版本裡沒有README和CHANGELOG，在原始碼裡測')
+        absent(['網站、package.json和CHANGELOG寫的版本一樣', 'README測試紀錄的19個連結打開都是那一題，結果和表格一樣'], '這個版本裡沒有README和CHANGELOG，在原始碼裡測')
         return
     rows = re.findall(r'^\| \[(.+?)\]\(https://[^)]+?/(task\d/(?:deadlock\.html)?)(\?[^)]+)\) \| (.+?) \| (.+?) \|', (root / 'README.md').read_text(encoding='utf-8'), re.M)
     wrong = []
@@ -658,6 +658,7 @@ def test_readme(browser):
           if (folder.includes('deadlock')) { labs.lock.go(99); const say = document.querySelector('.say').innerText; return [labs.lock.state.order.length ? '' : '順序沒有讀到', say.includes('死結') ? '死結' : say.includes('每個都做完了') ? '都做完' : say]; }
           if (folder === 'task1/') { const lab = labs.cpu; Object.assign(lab.state, { begun: true, time: lab.results()[0].total }); lab.layout(); return [document.querySelector('.sum b').textContent.replace('平均等', '平均').replace('秒', '')]; }
           const next = [...document.querySelectorAll('.transport button')].find(node => node.textContent === '下一步');
+          if (folder === 'task4/') { for (let i = 0; i < 60 && !next.disabled; i++) next.click(); return [[...document.querySelectorAll('.facts')].map(node => node.innerText.replace(/途中轉圈|途中等|播完/g, '').replace(/\\s+/g, '、')).join('；')]; }
           if (folder === 'task2/') { labs.sync.go(99); return ['計數器' + document.querySelector('.shared b').textContent, labs.sync.state.order.length ? '' : '順序沒有讀到']; }
           for (let i = 0; i < 60 && !next.disabled; i++) next.click();
           return labs.page.state.curve ? [3, 4].map(count => simulatePaging(labs.page.state.pages, count, 'FIFO').faults + '次') : [...document.querySelectorAll('.facts b')].map(node => node.textContent.replace('Fault ', ''));
@@ -669,7 +670,7 @@ def test_readme(browser):
     shown = re.search(r'id="version">([^<]+)<', (root / 'index.html').read_text(encoding='utf-8')).group(1)
     logged = re.search(r'^## (\d+\.\d+\.\d+)', (root / 'CHANGELOG.md').read_text(encoding='utf-8'), re.M).group(1)
     check('網站、package.json和CHANGELOG寫的版本一樣', version == shown == logged, (version, shown, logged))
-    check('README測試紀錄的%d個連結打開都是那一題，結果和表格一樣' % len(rows), len(rows) == 14 and not wrong, wrong or len(rows))
+    check('README測試紀錄的%d個連結打開都是那一題，結果和表格一樣' % len(rows), len(rows) == 19 and not wrong, wrong or len(rows))
 
 
 CLOCK = """window.requestAnimationFrame = () => 0; window.FAKE = performance.now(); before = FAKE; app.scene.debug.renderer.render = () => {};
@@ -1863,7 +1864,7 @@ def test_controls(browser):
             return True
 
         def begin():
-            page.run("toStep(guide.steps.findIndex(step => step.name === '什麼時候播')); if (guide.step.going) guide.step.begin();")
+            page.run("toStep(guide.steps.findIndex(step => step.name === '什麼時候播')); guide.step.live = false; guide.step.begin();")
             page.page.wait_for_function("() => [...document.querySelectorAll('#acts button')].some(node => node.textContent === '改成時間自己走')", timeout=60000)
             page.page.wait_for_timeout(700)
             press('改成時間自己走')
@@ -1880,18 +1881,56 @@ def test_controls(browser):
         press('改成一秒一秒')
         page.page.wait_for_timeout(600)
         got = page.run(now)
-        if got[1] or got[3] or got[4] or '先等1秒' not in got[5]:
-            wrong.append((size, '改成一秒一秒', got))
+        still = page.run('return table.stage.stream.state.at')
+        page.page.wait_for_timeout(1500)
+        later = page.run(now) + [page.run('return table.stage.stream.state.at')]
+        if got[1] or got[3] or got[4] or '先等1秒' not in got[5] or still or later != got + [0]:
+            wrong.append((size, '改成一秒一秒', got, still, later))
         begin()
         press('現在開始播')
         page.page.wait_for_timeout(900)
         got = page.run(now)
         if not got[3] or not 1 <= got[6] <= 5:
             wrong.append((size, '現在開始播', got))
+        press('跳過動畫')
+        page.page.wait_for_timeout(500)
+        skipped = page.run(now)
+        press('重播')
+        page.page.wait_for_timeout(500)
+        again = page.run(now)
+        if got[1] is not True or skipped[1] or skipped[0] != '什麼時候播' or not any('秒差在哪裡' in text for text in skipped[5]) or not again[1] or again[0] != '什麼時候播':
+            wrong.append((size, '跳過動畫、重播', got, skipped, again))
+        if min(width, height) < 500 and zoom == 1:
+            begin()
+            page.run(CONTROLS)
+            for turned in ((height, width), (width, height)):
+                page.page.set_viewport_size({'width': turned[0], 'height': turned[1]})
+                page.page.wait_for_timeout(700)
+                bad = page.run('return CONTROLS()')
+                if bad or not page.run('return guide.busy'):
+                    wrong.append((size, '轉成%d×%d' % turned, bad))
         if page.errors:
             wrong.append((size, page.errors))
         page.close()
-    check('第4站第5步時間自己走的時候，用真的滑鼠按暫停、繼續、改成一秒一秒、現在開始播，做的事都跟按鈕寫的一樣（14種畫面大小和放大）', not wrong, wrong)
+    check('第4站第5步時間自己走的時候，用真的滑鼠按暫停、繼續、改成一秒一秒、現在開始播、跳過動畫、重播，做的事都跟按鈕寫的一樣，手機轉過去再轉回來也是（14種畫面大小和放大）', not wrong, wrong)
+    wrong, count = [], 0
+    for width, height, zoom in SCREENS:
+        page = Page(browser, width, height, '?lab=cpu&dpr=.2', device_scale_factor=zoom)
+        for lab in ('cpu', 'sync', 'lock', 'page', 'stream'):
+            got = page.run("""openLab(value); const root = document.querySelector('.lab-page[data-page=' + value + ']'), out = []; for (const fold of root.querySelectorAll('details')) fold.open = true;
+              const next = [...root.querySelectorAll('.transport button')].find(node => node.textContent === '下一步'); if (next) for (let i = 0; i < 3 && !next.disabled; i++) next.click();
+              const list = [...root.querySelectorAll('button, select, input, summary')].filter(node => node.getClientRects().length && getComputedStyle(node).visibility === 'visible' && node.getBoundingClientRect().width > 6);
+              const name = node => (node.innerText || node.getAttribute('aria-label') || node.tagName).replace(/\\s+/g, ' ').trim().slice(0, 20);
+              for (const node of list) { node.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); const a = node.getBoundingClientRect();
+                for (const [x, y] of [[.5, .5], [.2, .25], [.8, .25], [.2, .75], [.8, .75]]) { const hit = document.elementFromPoint(a.left + a.width * x, a.top + a.height * y); if (hit !== node && !node.contains(hit) && !(hit && hit.contains(node) && hit.tagName === 'LABEL')) { out.push(name(node) + '：按到' + (hit ? name(hit) + '（' + hit.tagName + '.' + hit.className + '）' : '外面')); break; } } }
+              return [list.length, out];""", lab)
+            count += got[0]
+            if got[1]:
+                wrong.append((sized(width, height, zoom), lab, got[1][:6]))
+        if page.errors:
+            wrong.append((sized(width, height, zoom), page.errors))
+        page.close()
+    check('五個自由實驗的按鈕、選單、輸入框，捲到畫面中間以後按下去都是它自己，沒有被別的東西蓋住（14種畫面大小和放大，%d個）' % count, not wrong and count > 1000, wrong)
 
 
 def stations_on_disk():
@@ -2326,6 +2365,9 @@ def test_waiting(browser):
             off.append((size, '播完', end))
         page.run("HIT('再試一次'); SETTLE(); HIT('改成時間自己走'); STEP(2);")
         live = page.run("return [document.querySelector('#hurry').hidden, document.querySelector('#again').textContent, document.querySelector('#say').textContent, [...document.querySelectorAll('#acts button')].map(node => node.textContent)]")
+        back = page.run("HIT('改成一秒一秒'); STEP(4); const out = [TANK().at, guide.busy, guide.step.going, [...document.querySelectorAll('#acts button')].map(node => node.textContent)]; HIT('改成時間自己走'); STEP(2); return out")
+        if back != [0, False, False, ['先等1秒', '改成時間自己走']]:
+            off.append((size, '改成一秒一秒以後桌上還在走', back))
         page.run("HIT('現在開始播'); STEP(1);")
         play = page.run("return [document.querySelector('#hurry').hidden, guide.busy]")
         if live != [True, '暫停', '注意還存著幾段，決定什麼時候開始播', ['現在開始播', '改成一秒一秒']] or play != [False, True]:
@@ -2419,7 +2461,7 @@ def test_stream(browser):
         want = page.run('const run = simulateBuffer({ net: FILM_NET, total: 10, slots: 3, start: value }), why = explainBuffer(run); return [run.stalls, run.waited, run.end, why.lost[0] || 0, run.steps.map(step => step.play)]', start)
         words[start], look = said(page), page.run("return [TANK().ops.map(step => step.play), TANK().at, [...document.querySelectorAll('#acts .main')].map(node => node.textContent)]")
         good = '一次都沒有轉圈' in words[start] and '第14秒' in words[start] if want[0] == 0 else '反而又轉圈' in words[start] and ('第%d秒' % want[3] + ('網路是通的' if start == want[3] else '和第%d秒網路是通的' % start if start == want[3] + 1 else '到第%d秒網路是通的' % start)) in words[start] and '少下載了%d段' % (start - want[3] + 1) in words[start] and '第%d秒才播完' % want[2] in words[start] if want[3] else '途中轉圈%d次，等了%d秒' % (want[0], want[1]) in words[start]
-        if not good or look[0] != want[4] or look[1] != want[2] or look[2] != [('存3秒、4秒、5秒差在哪裡？' if start == 4 else '再試一次')]:
+        if not good or look[0] != want[4] or look[1] != want[2] or look[2] != [('等3秒、4秒、5秒差在哪裡？' if start == 4 else '再試一次')]:
             wrong.append((start, words[start], want[:4], look))
     check('先等1到8秒，每一次等待和每一種結果，說的數字和原因都和演算法一樣', not wrong, wrong)
     late = page.run("""toStep(AT('什麼時候播')); SETTLE(); guide.step.begin(); const out = {}; for (let i = 0; i < 4; i++) { HIT(i ? '再等1秒' : '先等1秒'); SETTLE(); }
@@ -3607,7 +3649,7 @@ def test_same(browser):
             for turn in range(90):
                 name = page.run('return guide.step.name')
                 looks[name] = page.run(LOOK)
-                if last and last != name and page.run('return guide.index - AT(value)', last) == 1 and last not in ('倒帶找原因', '先選一個', 'CPU', '前面有人', '猜猜看', '換你排', '鑰匙要管哪幾步', '四個辦法', '輪流做'):
+                if last and last != name and page.run('return guide.index - AT(value)', last) == 1 and last not in ('倒帶找原因', '先選一個', 'CPU', '前面有人', '猜猜看', '換你排', '鑰匙要管哪幾步', '四個辦法', '輪流做', '換你來等'):
                     here = page.run('return guide.index')
                     page.run("document.querySelector('#prev').click(); SETTLE();")
                     if page.run(LOOK) != looks[last]:

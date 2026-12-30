@@ -38,7 +38,7 @@ function cpuStory() {
     const change = id => { const [old, now] = [first, mine()].map(plan => plan.row(id).waiting); return (now === old ? '還是等' + now + '秒' : '從' + old + '秒變成' + now + '秒，' + (now > old ? '多' : '少') + '等了' + Math.abs(now - old) + '秒'); };
     if (place === 2) return '你把影片放到最後，圖片和解壓縮就不用陪它等24秒。';
     if (place === 1) return front[0] + '移到影片前面，它不用等了。可是' + back[0] + '還在影片後面，' + change(order[2]) + '。';
-    return order.join() === everyone.join() ? '順序沒有變，圖片和解壓縮還是要等影片24秒。' : '影片還在最前面。' + callName('P2') + change('P2') + '；' + callName('P3') + change('P3') + '，加起來一樣。';
+    return order.join() === everyone.join() ? '順序沒有變，兩個都還是要等影片24秒。' : '影片還在最前面。' + callName('P2') + change('P2') + '；' + callName('P3') + change('P3') + '，加起來一樣。';
   }
   const mineTag = () => ({ name: order.join() === everyone.join() ? '你排的，跟原本一樣' : '你排的順序', facts: waits(mine()) });
 

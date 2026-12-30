@@ -2,9 +2,9 @@
 function introStory() {
   const PARTS = { cpu: { name: 'CPU', ring: 'pumpFar', at: 'cpuTop' }, ram: { name: '記憶體', ring: 'ramFar', at: 'ramTop' }, ssd: { name: 'SSD', ring: 'ssdFar', at: 'ssdTop' } };
   const TROUBLES = [
-    { station: 'cpu', at: 'cpuTop', text: '1 誰先執行？', uses: ['cpu'], why: '這裡先用一個核心示範。工作一起來，誰先用CPU？' },
+    { station: 'cpu', at: 'cpuTop', side: 'flank d', text: '1 誰先執行？', uses: ['cpu'], why: '這裡先用一個核心示範。工作一起來，誰先用CPU？' },
     { station: 'sync', at: 'bridge', text: '2 為什麼少算？', uses: ['cpu', 'ram'], why: '兩邊輪流用CPU，改的卻是記憶體裡同一份資料。' },
-    { station: 'page', at: 'ramTop', text: '3 記憶體滿了？', uses: ['ram', 'ssd'], why: '記憶體的位子有限。新的資料要進來，哪一份可以先移開？' },
+    { station: 'page', at: 'ramTop', side: 'flank', text: '3 記憶體滿了？', uses: ['ram', 'ssd'], why: '記憶體的位子有限。新的資料要進來，哪一份可以先移開？' },
     { station: 'stream', at: 'below', text: '4 影片轉圈圈？', uses: ['cpu', 'ram'], why: '影片從網路下載，先存在記憶體，再拿到螢幕上播。' }
   ];
   const parcels = [];
@@ -106,7 +106,7 @@ function introStory() {
       clear();
       place(at('ssd'), at('ram'));
       app.scene.hover('ramFar');
-      label([sign('cpu', { text: 'CPU：也要執行它' }), sign('ssd'), { at: 'ramTop', text: '作業系統的程式也放這裡', look: 'hot', scene: true }]);
+      label([sign('cpu', { text: 'CPU：也要執行它', look: 'head flank d' }), sign('ssd'), { at: 'ramTop', text: '作業系統的程式也放這裡', look: 'hot flank', scene: true }]);
       tell('是作業系統（OS）', '它是程式，不是零件，也要靠CPU才能執行。影片程式不能自己去拿SSD的檔案，要請它幫忙，這叫系統呼叫（System\u00a0Call）。');
       free(next('它會遇到什麼麻煩？'));
     }
@@ -122,7 +122,7 @@ function introStory() {
       const say = text => { if (guide.step === this) $('#note').textContent = text; };
       label(TROUBLES.map(item => {
         const light = () => { app.scene.hover(item.uses.map(part => PARTS[part].ring)); say(item.why); }, dim = () => { app.scene.hover(null); say(all); };
-        return { at: item.at, text: item.text, look: 'ask', scene: true, act: () => openStation(item.station), enter: light, leave: dim, props: { 'data-to': item.station, onfocus: light, onblur: dim } };
+        return { at: item.at, text: item.text, look: 'ask ' + (item.side || ''), scene: true, act: () => openStation(item.station), enter: light, leave: dim, props: { 'data-to': item.station, onfocus: light, onblur: dim } };
       }));
       tell('程式一多，就要有人決定。換你來當作業系統', all);
       free({ text: '第1站：誰先執行？', act: () => openStation('cpu') });

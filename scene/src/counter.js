@@ -215,13 +215,16 @@ export function createCounter(THREE, tools) {
     if (name === 'gone') { const spot = goneOf(); return { u: spot.u + TILE.w * SMALL / 2 + .5, h: FLOOR + .4, v: spot.v }; }
     if (name === 'rail') return { u: P.track[0], h: FLOOR + .2, v: P.track[1] + 2.5 };
     if (name === 'hold') { const line = P.duel[1]; return { u: slotOf(1.35, line).u, h: FLOOR + OP.h, v: line[1] + 1.4 + OP.d }; }
+    if (name === 'keytop') { const spot = P.key[state.frames[Math.min(Math.floor(state.at), state.ops.length)].key || 'none']; return { u: spot[0], h: FLOOR + .3, v: spot[1] + 1.3 }; }
     if (name === 'key') { const spot = P.key[state.frames[Math.min(Math.floor(state.at), state.ops.length)].key || 'none']; return P.low ? { u: spot[0] + 3.2, h: FLOOR + .3, v: spot[1] } : { u: spot[0] + 3.4, h: FLOOR + .3, v: spot[1] }; }
     const who = name.slice(-1);
     if (name.startsWith('tray')) return { u: P.tray[who][0] * (P.low ? 1.32 : 1), h: FLOOR + 1, v: P.tray[who][1] + 2.6 };
     if (name.startsWith('photo')) return { u: P.photo[who][0], h: FLOOR + top, v: P.photo[who][1] + 2.4 * P.photoSize };
     if (name.startsWith('home')) return { u: P.home[who][0], h: FLOOR + OP.h, v: P.home[who][1] + OP.d / 2 };
     if (name.startsWith('line')) { const line = P.duel['AB'.indexOf(who)]; return { u: line[0] - trackLength / 2 + 2, h: FLOOR + OP.h, v: line[1] + 1.4 + OP.d }; }
+    if (name.startsWith('beside')) { const place = sumOf('AB'.indexOf(who)); return { u: place.u + TILE.w / 2 + 1.2, h: FLOOR + .3, v: place.v }; }
     if (name.startsWith('sum')) { const place = sumOf('AB'.indexOf(who)); return { u: place.u, h: FLOOR + TILE.h, v: place.v + TILE.w / 2 }; }
+    if (name.startsWith('next')) { const spot = slotOf(Number(name.slice(4))); return { u: spot.u + OP.w / 2 + .5, h: FLOOR + .3, v: spot.v }; }
     if (name.startsWith('slot')) { const spot = slotOf(Number(name.slice(4))); return { u: spot.u, h: FLOOR + OP.h + .6, v: spot.v + OP.d / 2 }; }
     return { u: 0, h: 0, v: 0 };
   }

@@ -78,7 +78,8 @@ function lockStory() {
     const { ops, frames, waits, at } = desk();
     const done = Math.min(ops.length, Math.floor(at + .15));
     const stop = waits.find(wait => wait.who === who && at >= wait.from - .01 && at < wait.to + .02);
-    if (stop) return { text: who + '在等' + LOCK_SIDE[stop.lock] + '的', hot: true };
+    const of = short() ? '' : '的';
+    if (stop) return { text: who + '在等' + LOCK_SIDE[stop.lock] + of, hot: true };
     if (!done) return null;
     const last = ops.slice(0, done).map(op => op.who).lastIndexOf(who);
     const both = ops[done - 1].who === 'AB';
@@ -86,7 +87,7 @@ function lockStory() {
     const index = both ? done - 1 : last;
     const has = LOCK_SIDE.filter((_, lock) => frames[index + 1].keys[lock] === who || frames[index + 1].keys[lock + 2] === who);
     const moved = frames[index].photo[who] !== frames[index + 1].photo[who];
-    return { text: who + (moved ? '搬好了，還鑰匙' : has.length === 2 ? '兩把都有了' : has.length ? '拿到' + has[0] + '的' : '先放回去'), hot: index === done - 1 };
+    return { text: who + (moved ? (short() || narrow() ? '搬完了' : '搬好了，還鑰匙') : has.length === 2 ? '兩把都有了' : has.length ? '拿到' + has[0] + of : '先放回去'), hot: index === done - 1 };
   }
 
   const meet = {
@@ -165,8 +166,12 @@ function lockStory() {
       }
     };
   }
-  const railName = { at: '@rail', text: '一個核心，一次只做一步', look: 'head', when: () => desk().ops.length === 0 && desk().shown > .95 };
-  const ringName = { at: '@ring', text: () => (guide.step.dodges ? '讓了' + guide.step.dodges() + '次' : '互相等'), look: 'hot', when: () => (guide.step.dodges ? guide.step.dodges() > 0 : desk().pull.A > .9 && desk().pull.B > .9) };
+  const railName = { at: '@rail', text: () => (short() ? '一次只做一步' : '一個核心，一次只做一步'), look: 'head rail', when: () => desk().ops.length === 0 && desk().shown > .95 };
+  const jammed = () => desk().pull.A > .9 && desk().pull.B > .9;
+  const jamSigns = () => [
+    { at: '@ring', text: () => (guide.step.dodges ? '讓了' + guide.step.dodges() + '次' : '互相等'), look: 'hot', when: () => (guide.step.dodges ? guide.step.dodges() > 0 : jammed() && (!short() || guide.step === causes)) },
+    { at: '@belt', text: '互相等', look: 'hot belt', when: () => short() && !guide.step.dodges && guide.step !== causes && !(guide.step.clock > 0) && jammed() }
+  ];
 
   const breaker = Object.assign(player('own', () => stuck, { A: [0, 1], B: [1, 0] }), {
     name: '讓他們卡住', camera: 'keys',
@@ -201,7 +206,7 @@ function lockStory() {
     enter() {
       const show = rehearseLocks('own', jam());
       this.clock = guide.jump && this.guess !== undefined ? 1 : 0;
-      names([ringName, { at: '@rail', text: () => this.passed(), look: 'head', when: () => this.clock > 0 }]);
+      names([...jamSigns(), { at: () => (short() ? '@belt' : '@rail'), text: () => this.passed(), look: 'head late belt', when: () => this.clock > 0 }]);
       const ready = () => { set(show, show.ops.length, { shown: desk().shown }); slide('shown', 1, .4); if (this.clock) this.done(); else this.ask(); };
       if (guide.jump || jam() === stuck) { ready(); return; }
       hold();
@@ -273,7 +278,7 @@ function lockStory() {
     enter() {
       if (!guide.jump || !this.tried) this.tried = [];
       this.dodges = null;
-      names([ringName]);
+      names(jamSigns());
       const show = rehearseLocks('own', jam());
       set(show, show.ops.length, { shown: desk().shown });
       slide('shown', 0, .4);
@@ -294,7 +299,7 @@ function lockStory() {
         const play = index => rollTo(show.beats[index].at, () => later(calm() ? 0 : .22, () => {
           if (index < show.beats.length - 1) { play(index + 1); return; }
           guide.replay = () => { this.dodges = null; this.yield(); };
-          tell('一直在動，可是誰都沒搬完', '讓了' + backs.length + '次，還是0張。跟死等不一樣，這叫活鎖（Livelock）。通常會讓兩個人等不一樣久再試，才不會一直撞在一起。');
+          tell('一直在動，可是誰都沒搬完', '讓了' + backs.length + '次，還是0張。跟死等不一樣，這叫活鎖（Livelock）。通常讓兩個人各等不一樣久，才不會一直撞在一起。');
           this.offer();
         }), 1.7);
         later(calm() ? 0 : .5, () => play(0));
@@ -340,7 +345,7 @@ function lockStory() {
     name: '死結', camera: 'pair',
     enter() {
       const show = rehearseLocks('own', jam());
-      const ready = () => { set(show, show.ops.length, { shown: 0 }); names([ringName]); this.list(); };
+      const ready = () => { set(show, show.ops.length, { shown: 0 }); names(jamSigns()); this.list(); };
       if (guide.jump) { ready(); return; }
       hold();
       watch('再看一次他們怎麼卡住的');

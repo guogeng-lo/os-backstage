@@ -174,6 +174,7 @@ export function createLocks(THREE, tools) {
     if (name.startsWith('home')) return { u: P.home[who][0], h: FLOOR + OP.h, v: P.home[who][1] + OP.d / 2 };
     if (name.startsWith('slot')) { const spot = slotOf(i); return { u: spot.u, h: FLOOR + OP.h + .15, v: spot.v + OP.d / 2 }; }
     if (name === 'rail') return { u: P.track[0], h: FLOOR + .2, v: P.track[1] + 2.5 };
+    if (name === 'belt') return { u: 0, h: FLOOR, v: P.hand.A[1] - HAND.d / 2 - .2 };
     if (name === 'ring') return { u: 0, h: FLOOR + .5, v: P.hand.A[1] + HAND.d / 2 + .3 };
     return { u: 0, h: 0, v: 0 };
   }

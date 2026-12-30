@@ -73,7 +73,7 @@ function syncStory() {
     const mine = ops.slice(0, ops.indexOf(op) + 1).filter(item => item.who === place).pop();
     if (!mine || mine.op === 'STORE') return mine ? { text: place + '寫完了', hot: false } : null;
     const same = mine.op === 'LOAD' && ops.slice(0, ops.indexOf(mine)).some(item => item.op === 'LOAD' && item.value === mine.value);
-    return { text: mine.op === 'LOAD' ? place + (same ? '也' : '') + '抄到' + mine.value : place + '手上變成' + mine.value, hot: mine === op };
+    return { text: mine.op === 'LOAD' ? place + (same ? '也' : '') + '抄到' + mine.value : place + (squeezed() ? '' : '手上') + '變成' + mine.value, hot: mine === op };
   }
   const names = extra => label([
     { at: '@plate', text: '計數器', when: () => !landing(), cue: () => heard('plate') },
@@ -82,7 +82,7 @@ function syncStory() {
     { at: '@gone', text: '被覆蓋的舊值', cue: () => { const op = lately(); return op && op.lost ? { text: other(op.who) + '寫的' + op.before + '被蓋掉了', hot: true } : null; }, look: 'hot side', when: () => !guide.reel && guide.step !== rewind && lastFrame().gone !== null },
     ...(extra || [])
   ]);
-  const keyName = text => ({ at: '@key', text: text, look: 'side beside', when: () => counter().key > .95 && !guide.reel && lastFrame().key === null && lastFrame().gone === null });
+  const keyName = ready => ({ at: '@key', text: '鑰匙', look: 'side beside' + (ready ? ' below' : ''), when: () => (counter().at === 0) === ready && counter().key > .95 && !guide.reel && lastFrame().key === null && lastFrame().gone === null });
 
   const missing = {
     name: '少了一張', camera: 'count', travel: 1.8,
@@ -192,7 +192,7 @@ function syncStory() {
       }
     };
   }
-  const railName = { at: '@rail', text: '一個核心，一次只做一步', look: 'head', when: () => counter().ops.length === 0 };
+  const railName = { at: '@rail', text: () => (short() ? '一次只做一步' : '一個核心，一次只做一步'), look: 'head', when: () => counter().ops.length === 0 };
 
   const breaker = Object.assign(player('none', () => broke), {
     name: '讓它少算一次', camera: 'count',
@@ -229,7 +229,8 @@ function syncStory() {
       this.found = false;
       this.show = show;
       look = 6;
-      names([{ at: () => '@slot' + (look - 1), text: () => '第' + look + '步：' + describe(show.ops[look - 1]), look: 'hot', when: () => look > 0 && !guide.busy }]);
+      const told = () => '第' + look + '步' + (squeezed() && narrow() ? '' : '：' + describe(show.ops[look - 1])), looking = () => look > 0 && !guide.busy;
+      names([{ at: () => '@next' + (look - 1), text: told, look: 'hot side beside', when: () => !narrow() && looking() }, { at: () => '@slot' + (look - 1), text: told, look: 'hot', when: () => narrow() && looking() }]);
       if (guide.jump || broken() === broke) { set(show, 6); this.ask(); return; }
       hold();
       watch('兩個人輪流，看他們各抄到多少');
@@ -302,7 +303,7 @@ function syncStory() {
   const twenty = {
     name: '20種排法', camera: 'count',
     enter() {
-      set(rehearse('none', broken()), 6);
+      set(rehearse('none', finished(fixed, false) ? fixed : broken()), 6);
       this.list = listSyncOrders({ mode: 'none' });
       this.mine = [];
       if (finished(broke, true)) this.mine.push([broke.join(), '你讓它少算的']);
@@ -341,7 +342,7 @@ function syncStory() {
     name: '鑰匙要管哪幾步', camera: 'count',
     enter() {
       this.tried = [];
-      names([keyName('鑰匙')]);
+      names([keyName(true), keyName(false)]);
       const start = () => { set(rehearse('none', []), 0, { key: counter().key }); slide('key', 1, .8, () => { playSound('key'); this.ask(); }); };
       if (guide.jump) { start(); return; }
       hold();
@@ -374,7 +375,7 @@ function syncStory() {
     name: '三步都管', camera: 'count',
     enter() {
       this.open = false;
-      names([keyName('鑰匙')]);
+      names([keyName(true), keyName(false)]);
       const mine = this.play();
       if (guide.jump && mine.done) { set(mine, 6, { key: 1 }); this.finish(mine); return; }
       this.begin({ key: 1 });
@@ -399,7 +400,7 @@ function syncStory() {
       const tight = rehearse('mutex', rehearse('mutex', locked).done ? locked : DEMO_LOCK);
       const last = tight.ops[5].who;
       settleTo(() => set(loose, 6, { rows: [loose, tight] }));
-      label([{ at: '@lineA', text: '沒有鎖', look: 'head' }, { at: '@lineB', text: '有鎖', look: 'head' }, { at: '@sumA', text: '少算1', look: 'hot' }, { at: '@sumB', text: '正確' }, { at: '@hold', text: last + '在等鑰匙', look: last.toLowerCase() }]);
+      label([{ at: '@lineA', text: '沒有鎖', look: 'head' }, { at: '@lineB', text: () => (squeezed() ? '有鎖，' + last + '在等鑰匙' : '有鎖'), look: 'head' }, { at: () => (short() ? '@besideA' : '@sumA'), text: '少算1', look: 'hot flank' }, { at: () => (short() ? '@besideB' : '@sumB'), text: '正確', look: 'flank' }, { at: '@hold', text: last + '在等鑰匙', look: last.toLowerCase(), when: () => !squeezed() }]);
       tell('這把鑰匙，在電腦裡叫做「鎖」', '兩邊都先拿同一把鎖，就不會互相覆蓋。代價是' + last + '得等' + other(last) + '做完這三步。處理圖片不用鎖，還是可以各做各的。');
       free(next('這些東西有名字嗎？'));
     }
@@ -409,7 +410,7 @@ function syncStory() {
     name: 'Race Condition', camera: 'count',
     enter() {
       set(rehearse('none', broken()), 6);
-      label([{ at: '@plate', text: '計數器：放在記憶體' }, { at: '@trayA', text: 'A的暫存器', look: 'a' }, { at: '@trayB', text: 'B的暫存器', look: 'b' }]);
+      label([{ at: '@plate', text: () => (short() ? '在記憶體' : '計數器：放在記憶體') }, { at: '@trayA', text: 'A的暫存器', look: 'a' }, { at: '@trayB', text: 'B的暫存器', look: 'b' }]);
       tell('結果跟著時機變，叫做競爭情況（Race Condition）', 'A和B是同一個程式的兩個執行緒，都會改同一份資料，卻沒有協調好先後。就算剛好得到2，問題還是在。');
       free(next('那把鑰匙呢？'));
     }
@@ -420,7 +421,7 @@ function syncStory() {
     enter() {
       set(rehearse('mutex', rehearse('mutex', locked).done ? locked : DEMO_LOCK), 6, { key: 1 });
       app.done.sync = true;
-      label([{ at: '@plate', text: '共用的資料' }, { at: '@key', text: narrow() ? '鎖' : '互斥鎖', look: 'side beside' }]);
+      label([{ at: '@plate', text: '共用的資料' }, { at: () => (document.body.classList.contains('tiny') ? '@keytop' : '@key'), text: () => (narrow() ? '鎖' : '互斥鎖'), look: 'side beside above' }]);
       tell('該等的等，該做的做，叫做程序同步', '目的是不要互相干擾，用鎖輪流改只是其中一種做法。這種鎖叫互斥鎖（Mutex），拿著它做的三步叫臨界區間（Critical Section），少管一步一樣會出錯。');
       free({ quiet: true, text: '從頭再玩', act: () => { broke = []; fixed = []; locked = []; toStep(0); } }, { choice: true, text: '如果有兩把鑰匙呢？', act: () => openStation('lock') }, { text: '第3站：記憶體滿了怎麼辦？', act: () => openStation('page') });
     }

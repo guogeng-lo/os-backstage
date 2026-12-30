@@ -198,9 +198,10 @@ function offer(...buttons) {
   app.scene.wake();
   if (buttons.some(item => item && item.next)) guide.ended = true;
   $('#guide').classList.toggle('stack', list.length > 2);
-  $('#hurry').hidden = !guide.busy;
+  $('#hurry').hidden = !guide.busy || guide.asking;
   paintAgain();
-  if (slim() && $('#acts').offsetWidth + $('#again').offsetWidth > $('#guide').offsetWidth * .42) $('#guide').classList.add('stack');
+  const room = slim() ? .42 : guide.busy && list.length && !narrow() ? .6 : 0;
+  if (room && $('#acts').offsetWidth + $('#tools').offsetWidth > $('#guide').offsetWidth * room) $('#guide').classList.add('stack');
   const first = $('#acts .main') || $('#acts .choice:not([disabled])');
   if (first && document.activeElement !== $('#flag')) first.focus({ preventScroll: true });
 }
@@ -218,8 +219,8 @@ function keepCard() {
   const node = $('#guide');
   if (guide.steps.steady) node.style.minHeight = Math.max(node.offsetHeight, parseFloat(node.style.minHeight) || 0) + 'px';
 }
-function hold() { keepCard(); $('#talk').style.minHeight = ''; guide.busy = true; guide.paused = false; guide.replay = null; offer(); }
-function free(...buttons) { guide.busy = false; offer(...buttons); rest(); }
+function hold() { keepCard(); $('#talk').style.minHeight = ''; guide.busy = true; guide.paused = false; guide.asking = false; guide.replay = null; offer(); }
+function free(...buttons) { guide.busy = guide.asking = false; offer(...buttons); rest(); }
 const next = text => ({ text: text, act: () => toStep(beside(1)), next: true });
 
 function beside(by) {

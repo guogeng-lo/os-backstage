@@ -318,8 +318,8 @@ function syncStory() {
       this.guess = guess;
       const good = this.list.filter(item => item.counter === 2).length;
       label([]);
-      tell(guess === undefined ? '全部有' + this.list.length + '種，只有' + good + '種會得到2' : guess === good ? '猜對了，只有' + good + '種會得到2' : '你猜' + guess + '種，其實只有' + good + '種會得到2',
-        '這' + good + '種都是一個人做完三步才換人，可是什麼時候換，程式自己管不到。點一排，可以放到桌上播。');
+      tell(guess === undefined ? '全部有' + this.list.length + '種，只有' + good + '種會得到2' : guess === good ? '猜對了，只有' + good + '種會得到2' : '你猜' + guess + '種，只有' + good + '種會得到2',
+        '這' + good + '種都是做完三步才換人。換人通常由作業系統安排，程式不能假設自己做得完。點一排放到桌上播。');
       free(next('怎樣才能不管順序都是2？'));
       showOrders(this.list, this.mine, item => this.replay(item), true);
     },
@@ -410,8 +410,8 @@ function syncStory() {
     name: 'Race Condition', camera: 'count',
     enter() {
       set(rehearse('none', broken()), 6);
-      label([{ at: '@plate', text: () => (short() ? '在記憶體' : '計數器：放在記憶體') }, { at: '@trayA', text: 'A的暫存器', look: 'a' }, { at: '@trayB', text: 'B的暫存器', look: 'b' }]);
-      tell('結果跟著時機變，叫做競爭情況（Race Condition）', 'A和B是同一個程式的兩個執行緒，都會改同一份資料，卻沒有協調好先後。就算剛好得到2，問題還是在。');
+      label([{ at: '@plate', text: () => (squat() ? '記憶體' : short() ? '在記憶體' : '計數器：放在記憶體') }, { at: '@trayA', text: 'A的暫存器', look: 'a' }, { at: '@trayB', text: 'B的暫存器', look: 'b' }]);
+      tell('結果跟著時機變，叫做競爭情況（Race Condition）', 'A和B是同一個行程（Process）裡的兩條執行路線，叫執行緒（Thread）。各做各的，卻共用計數器，先後又沒協調。就算剛好得到2，問題還是在。');
       free(next('那把鑰匙呢？'));
     }
   };
@@ -422,7 +422,7 @@ function syncStory() {
       set(rehearse('mutex', rehearse('mutex', locked).done ? locked : DEMO_LOCK), 6, { key: 1 });
       app.done.sync = true;
       label([{ at: '@plate', text: '共用的資料' }, { at: () => (document.body.classList.contains('tiny') ? '@keytop' : '@key'), text: () => (narrow() ? '鎖' : '互斥鎖'), look: 'side beside above' }]);
-      tell('該等的等，該做的做，叫做程序同步', '目的是不要互相干擾，用鎖輪流改只是其中一種做法。這種鎖叫互斥鎖（Mutex），拿著它做的三步叫臨界區間（Critical Section），少管一步一樣會出錯。');
+      tell('該等的等，該做的做，叫程序同步（Synchronization）', '用鎖輪流改只是其中一種做法。這種鎖叫互斥鎖（Mutex），拿著它做的三步叫臨界區間（Critical Section），少管一步一樣會出錯。');
       free({ quiet: true, text: '從頭再玩', act: () => { broke = []; fixed = []; locked = []; toStep(0); } }, { choice: true, text: '如果有兩把鑰匙呢？', act: () => openStation('lock') }, { text: '第3站：記憶體滿了怎麼辦？', act: () => openStation('page') });
     }
   };

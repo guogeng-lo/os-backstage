@@ -36,10 +36,11 @@ function cpuStory() {
     const place = order.indexOf('P1');
     const [front, back] = [order.slice(0, place), order.slice(place + 1)].map(ids => ids.map(callName));
     const change = id => { const [old, now] = [first, mine()].map(plan => plan.row(id).waiting); return (now === old ? '還是等' + now + '秒' : '從' + old + '秒變成' + now + '秒，' + (now > old ? '多' : '少') + '等了' + Math.abs(now - old) + '秒'); };
-    if (place === 2) return '你把影片放到最後，圖片和解壓縮就不用陪它等24秒。';
+    if (place === 2) return '你把影片放到最後，圖片和解壓縮就不用等24秒。';
     if (place === 1) return front[0] + '移到影片前面，它不用等了。可是' + back[0] + '還在影片後面，' + change(order[2]) + '。';
     return order.join() === everyone.join() ? '順序沒有變，兩個都還是要等影片24秒。' : '影片還在最前面。' + callName('P2') + change('P2') + '；' + callName('P3') + change('P3') + '，加起來一樣。';
   }
+  const CONVOY = '短的跟在大的後面一起等，叫護衛效應（Convoy\u00a0Effect）。';
   const mineTag = () => ({ name: order.join() === everyone.join() ? '你排的，跟原本一樣' : '你排的順序', facts: waits(mine()) });
 
   function clear() { Object.assign(table.state, { set: 'cpu', mat: 1, sink: 0, rows: [], spread: 0, plan: null, time: 0, hand: null }); }
@@ -351,7 +352,7 @@ function cpuStory() {
       const history = before.length && !best() ? '之前試過' + [...new Set(before)].join('、') + '秒。' : '';
       lineUp([first, mine()], [{ name: '先來先做', facts: waits(first) }, mineTag()]);
       if (best()) {
-        tell('平均從' + mean(first) + '秒變成' + mean(mine()) + '秒', because() + '這三個工作最少就是等這麼久。');
+        tell('平均從' + mean(first) + '秒變成' + mean(mine()) + '秒，這一題最少了', because() + CONVOY);
         free(next('那全部做完會提早嗎？'));
         return;
       }
@@ -365,7 +366,7 @@ function cpuStory() {
     skip: best,
     enter() {
       compare();
-      tell('短的先做，平均只要等' + mean(short) + '秒', '原本是' + mean(first) + '秒，你排的是' + mean(mine()) + '秒。影片放最後，就沒有人要陪它等24秒。');
+      tell('短的先做，平均只要等' + mean(short) + '秒', '原本是' + mean(first) + '秒，你排的是' + mean(mine()) + '秒。影片放最後，就沒有人要陪它等24秒。' + CONVOY);
       free(next('那全部做完會提早嗎？'));
     }
   };
@@ -436,7 +437,7 @@ function cpuStory() {
       if (!best()) tags.push({ name: '短的先做', term: 'SJF', facts: waits(short) });
       lineUp(best() ? [first, mine()] : [first, mine(), short], tags);
       app.done.cpu = true;
-      tell('決定下一個換誰做，就叫CPU排程', '大的擋在前面，後面全部跟著等，叫護衛效應（Convoy Effect）。「短的先做」這裡先假設知道每個工作要花多久，真的電腦通常得靠估計。');
+      tell('決定下一個換誰做，就叫CPU排程（CPU\u00a0Scheduling）', '這裡把每件工作當成一個行程（Process，也叫程序），就是程式的一次執行，排隊中的也算。「短的先做」得先知道要多久，通常靠估計。');
       free({ quiet: true, text: '自己改題目玩', act: () => takeToLab({ algo: 'FCFS', other: 'SJF' }) }, { choice: true, text: '延伸：短的一直來呢？', act: next('').act }, nextStation);
     }
   };
@@ -449,7 +450,7 @@ function cpuStory() {
       setTable(CROWD, guide.jump ? lines[2] : lines[0]);
       guide.status = job => (job.id === 'P1' ? '還在等' : job.burst + '秒');
       guide.stress = 'P1';
-      const explain = () => { guide.replay = () => this.enter(); tell('要是短的一直來，影片可能一直等不到', '圖片和解壓縮後面，又插進兩個新工作當例子。一直排隊卻輪不到，叫做「飢餓」。'); };
+      const explain = () => { guide.replay = () => this.enter(); tell('要是短的一直來，影片可能一直等不到', '圖片和解壓縮後面，又插進兩個新工作當例子。一直排隊卻輪不到，叫做飢餓（Starvation）。'); };
       if (guide.jump) { explain(); free(next('不能大家輪流嗎？')); return; }
       hold();
       watch('短的一直來，影片會被擠到哪裡？');
@@ -473,7 +474,7 @@ function cpuStory() {
       guide.replay = null;
       guide.mark = null;
       guide.stress = null;
-      tell('可以，每個工作做一下就換下一個', '一次做幾秒？看圖片會提早多少。');
+      tell('可以，每個工作做一下就換下一個', '一次做幾秒？這個秒數叫時間量（Time\u00a0Quantum）。看圖片會提早多少。');
       free(...[1, 2, 4].map(size => ({ choice: true, text: size + '秒', act: () => this.go(size) })));
     },
     go(size) {
@@ -488,7 +489,7 @@ function cpuStory() {
         guide.stress = 'P2';
         guide.replay = () => this.go(size);
         guide.mark = { at: begin, text: '圖片第' + begin + '秒就開始' };
-        tell('圖片不用等24秒，第' + begin + '秒就開始動', '只有一個核心時，看起來同時在做好幾件事，其實是輪得很快。有好幾個核心，才會真的一起做。');
+        tell('圖片不用等24秒，第' + begin + '秒就開始動', '大家都有進度，叫並行（Concurrency），一個核心也行。好幾個核心真的同時做，叫平行（Parallelism）。');
         free({ quiet: true, text: '換一個秒數', act: () => this.ask() }, next('三種排法放一起看'));
       }));
     }

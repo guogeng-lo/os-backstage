@@ -829,7 +829,7 @@ function streamStory() {
       perform(this.wake(18), () => { this.played = this.moves; this.after(); });
     },
     wake(at) { return [{ hint: '看看下載什麼時候才會動', to: at + 1, rate: .5, hold: 1.2 }, { to: at + 2, rate: 1.3, hold: .1 }, { to: at + 3, rate: 1.7, hold: .2 }]; },
-    lesson(who) { return [who === 'd' ? '播放一交出牌，下載就可以繼續了' : '下載一交出牌，播放就可以繼續了', '等的時候不用一直去問。真的電腦裡，被叫醒之後還要再排隊等CPU。']; },
+    lesson(who) { return [who === 'd' ? '播放一交出牌，下載就可以繼續了' : '下載一交出牌，播放就可以繼續了', '拿不到牌就等待（Waiting），不用一直問。真的電腦裡，被叫醒只是就緒（Ready），還要像第1站那樣排隊等CPU。']; },
     after() {
       this.stage = 'done';
       const from = this.moves.length ? cardsOf(this.moves).findIndex(step => step.wake) - 2 : 0, d = cardsOf(this.moves).find(step => step.wake).wake === 'd';
@@ -1133,7 +1133,7 @@ level([...asks, this.secs(), { choice: true, text: '會' }, { choice: true, text
       const word = ([at, text, plainWord, look]) => ({ at: at, text: () => (plainWord && !narrow() ? plainWord + ' ' : '') + text, look: look, when: on });
       if (group) { label(group.at.map(word)); tell(...group.say); } else {
         label([word(['@net', '生產者']), word(['@screen', '消費者'])]);
-        tell('這叫生產者消費者問題', '下載一直做新的，是生產者。播放一直拿去用，是消費者。中間的位子有限，兩邊才要互相等。');
+        tell('生產者消費者問題（Producer-\u2060Consumer）', '下載做新的，是生產者。播放拿去用，是消費者。暫存區（Buffer）位子有限，兩邊才要互相等。');
       }
       const book = { quiet: true, icon: 'book', open: Boolean(group), text: group ? '收起專有名詞' : '對照專有名詞', act: () => { this.show(group ? null : 'two'); $('#acts [aria-expanded]').focus({ preventScroll: true }); } };
       const tabs = group ? Object.keys(GROUPS).map(name => ({ choice: true, tab: true, text: GROUPS[name].tab, on: name === key, act: () => { this.show(name); refocus(Object.keys(GROUPS).indexOf(name)); } })) : [];

@@ -67,7 +67,7 @@ function introStory() {
     done() {
       this.hint = {};
       guide.replay = () => this.play();
-      tell('要用的東西，先複製到記憶體（RAM）', '記憶體快很多，但是放得少，關機就清空。原本那份還留在SSD。');
+      tell('要用的東西，先複製到記憶體（RAM）', '記憶體快很多，但是放得少，關機就清空。影片是資料，播放器是程式，用到的部分都要先搬進來，原本那份還留在SSD。');
       free(next('換誰來做？'));
     }
   };
@@ -80,7 +80,7 @@ function introStory() {
       app.scene.hover(null);
       place(at('ram', .8));
       const done = () => {
-        tell('CPU照著程式的指令，從記憶體拿資料來處理', '它一次只拿一小份，做完再放回去，影片就這樣一份一份處理完。');
+        tell('CPU照著程式（Program）的指令處理資料', '它一次只從記憶體拿一小份，做完再放回去，影片就這樣一份一份處理完。');
         free(next('那是誰安排這些事？'));
       };
       const trip = left => {
@@ -107,7 +107,7 @@ function introStory() {
       place(at('ssd'), at('ram'));
       app.scene.hover('ramFar');
       label([sign('cpu', { text: 'CPU：也要執行它', look: 'head flank d' }), sign('ssd'), { at: 'ramTop', text: '作業系統的程式也放這裡', look: 'hot flank', scene: true }]);
-      tell('是作業系統（OS）', '它是程式，不是零件，也要靠CPU才能執行。影片程式不能自己去拿SSD的檔案，要請它幫忙，這叫系統呼叫（System\u00a0Call）。');
+      tell('是作業系統（Operating\u00a0System）', 'OS是軟體，不是零件，也要靠CPU才能執行。播放器不能自己去動SSD，要請它幫忙拿檔案，這叫系統呼叫（System\u00a0Call）。');
       free(next('它會遇到什麼麻煩？'));
     }
   };

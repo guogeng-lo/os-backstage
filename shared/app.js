@@ -29,6 +29,7 @@ const app = { lost: false, loaded: 0, wish: null, mode: 'home', station: null, c
 let schedule = null;
 const narrow = () => innerWidth / innerHeight < (innerWidth < (app.mode === 'home' ? 760 : 860) ? 1.4 : .9);
 const short = () => !narrow() && innerHeight < 520;
+const squat = () => short() && innerHeight <= 365;
 const slim = () => short() && innerWidth < 760;
 const squeezed = () => short() || innerWidth < 340 || (narrow() && innerHeight < 600);
 

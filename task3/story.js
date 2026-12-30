@@ -351,7 +351,7 @@ function pageStory() {
     enter() {
       lay(SHORT, simulatePaging(SHORT, 3, 'LRU').steps, 6);
       names([{ at: '@low0', text: '改過了', look: 'hot foot', when: () => desk().ink > .95 && desk().leave <= 0 }],
-        { text: () => (desk().kept > .5 ? 'SSD的第1份也有了' : 'SSD的第1份還是舊的'), when: () => desk().ink > .95 && (desk().leave <= 0 || desk().leave >= 1) });
+        { text: () => (squat() ? '' : 'SSD的') + (desk().kept > .5 ? '第1份也有了' : '第1份還是舊的'), when: () => desk().ink > .95 && (desk().leave <= 0 || desk().leave >= 1) });
       if (guide.jump && this.how) { Object.assign(desk(), { ink: 1, leave: 1, how: this.how, kept: this.how === 'save' ? 1 : 0 }); this.finish(); return; }
       this.how = null;
       tell('換你在第1份上畫一筆', '點記憶體裡的第1份。SSD那份會跟著變嗎？');

@@ -592,15 +592,18 @@ function streamStory() {
     enter() {
       unlit();
       if (!guide.jump) this.pick = 3;
-      const facts = () => { const run = film(this.pick); return '先等' + this.pick + '秒，存了' + run.steps[this.pick - 1].count + '段，途中等' + run.waited + '秒，第' + run.end + '秒播完'; };
       plates([
-        { at: '@ruler', text: facts, look: 'pale start', when: () => plain() && this.told === 2 },
+        { at: '@ruler', text: () => this.facts(), look: 'pale start', when: () => plain() && this.told === 2 && !squat() },
         { at: '@sec4', text: '這1秒本來可以多下載1段', look: 'hot', when: () => plain() && this.told === 1 },
         ...this.reader('@sec12')
       ], () => this.told === 2);
       const run = film(this.pick);
       lay(run.steps, 0, { known: RULER, seen: run.end, seconds: run.end > 16 ? RULER : 16 });
       this.show(this.pick, guide.jump);
+    },
+    facts() {
+      const run = film(this.pick);
+      return '先等' + this.pick + '秒，存了' + run.steps[this.pick - 1].count + '段，途中等' + run.waited + '秒，第' + run.end + '秒播完';
     },
     tabs() {
       return [3, 4, 5].map(seconds => ({ choice: true, tab: true, text: (cramped() ? '' : '先等') + seconds + '秒', on: seconds === this.pick, act: () => this.show(seconds) }));
@@ -624,6 +627,7 @@ function streamStory() {
         this.told = 2;
         this.tail = true;
         tell(...texts[seconds]);
+        $('#note').dataset.brief = this.facts().replace(/^先等\d+秒，/, '') + '。';
         free(this.secs(), ...this.tabs(), next('等待跑去哪裡了？'));
       };
       if (!quick) level(...[3, 4, 5].map(n => [...texts[n], this.secs(), ...this.tabs(), { text: '等待跑去哪裡了？' }]));

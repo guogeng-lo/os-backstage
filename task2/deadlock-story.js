@@ -69,9 +69,10 @@ function lockStory() {
     if (state[name] === to) { if (done) done(); return; }
     glide(state[name], to, seconds, value => { state[name] = value; }, { done: done });
   }
-  const brief = () => short() && innerHeight <= 365 && guide.step === causes;
+  const brief = () => squat() && (guide.step === causes || Boolean(guide.step.dodges && guide.step.dodges() > 0));
+  const album = side => () => (squat() && (guide.busy || guide.step.open) && (heard('A') || heard('B')) ? side + '相簿' : side + '邊的相簿');
   const names = extra => label([
-    { at: '@album0', text: '左邊的相簿' }, { at: '@album1', text: '右邊的相簿' },
+    { at: '@album0', text: album('左') }, { at: '@album1', text: album('右') },
     ...['A', 'B'].map(who => ({ at: '@hand' + who, text: who + '手上', look: who.toLowerCase(), cue: () => heard(who), when: () => !brief() })),
     ...['A', 'B'].map(who => ({ at: '@hand' + who, text: who, look: 'solo ' + who.toLowerCase(), cue: () => heard(who), when: brief })), ...(extra || [])
   ]);

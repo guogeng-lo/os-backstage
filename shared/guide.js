@@ -188,6 +188,7 @@ function tell(say, note) {
   $('#guide').classList.remove('watching');
   $('#say').textContent = say;
   $('#note').textContent = note || '';
+  delete $('#note').dataset.brief;
   $('#talk').classList.remove('fresh');
   void $('#talk').offsetWidth;
   $('#talk').classList.add('fresh');

@@ -666,6 +666,7 @@ body:not([data-mode=home]) #hero { opacity: 0; visibility: hidden; }
   .short #guide.stack #acts { margin-top: .2em; }
   .short .plate:not(.ask) { padding: 0 .5em; line-height: 1.4; }
   .short[data-station=lock] .plate:is(.a, .b):not(.cue) { margin-left: 0; }
+  .short #note[data-brief]::before { content: attr(data-brief); }
   .short[data-station=lock] .plate.solo.a:not(.cue) { margin-left: -8px; }
   .short[data-station=lock] .plate.solo.b:not(.cue) { margin-left: 8px; }
 }

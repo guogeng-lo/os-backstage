@@ -449,7 +449,7 @@ function cpuStory() {
       setTable(CROWD, guide.jump ? lines[2] : lines[0]);
       guide.status = job => (job.id === 'P1' ? '還在等' : job.burst + '秒');
       guide.stress = 'P1';
-      const explain = () => { guide.replay = () => this.enter(); tell('要是短的一直來，影片可能一直等不到', '圖片、解壓縮的後面又插進兩個新工作，這裡只放兩個當例子。一直排隊卻輪不到，叫做「飢餓」。'); };
+      const explain = () => { guide.replay = () => this.enter(); tell('要是短的一直來，影片可能一直等不到', '圖片和解壓縮後面，又插進兩個新工作當例子。一直排隊卻輪不到，叫做「飢餓」。'); };
       if (guide.jump) { explain(); free(next('不能大家輪流嗎？')); return; }
       hold();
       watch('短的一直來，影片會被擠到哪裡？');

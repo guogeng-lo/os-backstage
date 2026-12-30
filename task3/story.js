@@ -280,7 +280,7 @@ function pageStory() {
       const again = { text: '再試一次', act: () => this.begin() };
       if (shown) guide.replay = () => this.watch();
       if (show.faults === least) {
-        tell((shown ? '這樣選' : '你做到了，') + '只要拿' + least + '次，不可能更少了', '每次搬走最晚才會再用到的，叫最佳置換（OPT）。真的電腦看不到後面，只能拿它來比較別的規則好不好。');
+        tell((shown ? '這樣選' : '你做到了，') + '只要拿' + least + '次，不可能更少了', '每次搬走最晚才會再用到的，叫最佳置換（OPT）。真的電腦看不到後面，只能拿它來跟別的規則比。');
         free(Object.assign(again, { quiet: true }), next('那多給一格記憶體呢？'));
         return;
       }

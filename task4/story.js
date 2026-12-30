@@ -550,7 +550,7 @@ function streamStory() {
     beats: (run, step) => {
       const why = explainBuffer(run);
       if (!run.stalls || !why.lost.length) return [];
-      return [{ to: why.stall - 1 + HALF, rate: 1, hold: .3 }, { hint: span(why.lost) + '少下載' + why.lost.length + '段，現在接不上', act: () => { step.stop = why; desk().spots = [why.lost[0] - 1, why.stall - 1]; app.scene.wake(); }, hold: 2.6 }, { act: () => { step.stop = null; }, hold: 0 }];
+      return [{ to: why.stall - 1 + HALF, rate: 1, hold: .3 }, { hint: span(why.lost) + (why.lost.length > 1 ? '，' : '') + '少下載' + why.lost.length + '段，現在接不上', act: () => { step.stop = why; desk().spots = [why.lost[0] - 1, why.stall - 1]; app.scene.wake(); }, hold: 2.6 }, { act: () => { step.stop = null; }, hold: 0 }];
     },
     plates: step => [
       { at: () => '@sec' + (step.stop ? step.stop.lost[0] - 1 : 0), text: () => (step.stop && step.stop.lost.length > 1 ? '從這裡開始，有' + step.stop.lost.length + '秒沒有下載到' : '這1秒沒有下載到'), look: 'hot', when: () => Boolean(step.stop) && plain() },
@@ -1078,7 +1078,7 @@ level([...asks, this.secs(), { choice: true, text: '會' }, { choice: true, text
       const runs = [3, 12].map(slots => crawl(slots, WAIT));
       pairUp(SLOW.net, runs, ['3個位子', '12個位子'], {
         watch: '多9個位子，會不會比較順？', next: '那要怎樣才不會轉圈？',
-        card: [(faster === false ? '猜對了，' : '') + '一模一樣，還是轉圈' + runs[1].stalls + '次', '兩邊同一時間最多都只存了' + most(runs[1]) + '段。空位一直都夠，卡住的是下一段還沒下載好。']
+        card: [(faster === false ? '猜對了，' : '') + '一模一樣，還是轉圈' + runs[1].stalls + '次', '兩邊同一時間最多都只存' + most(runs[1]) + '段。空位一直都夠，卡住的是下一段還沒下載好。']
       });
     }
   };

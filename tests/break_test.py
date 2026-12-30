@@ -17,7 +17,7 @@ FULL = ('牌拿光了', ['3段', '播放拿走', '把牌交出去'])
 EMPTY = ('換播放在等', ['下載'])
 CASES = [
     ('第2步播放已經恢復，下面還寫只能等', ('換你來等', ['播放一段', '播放一段', '下載一段']), KEEP, 'BAD', '播放只能等'),
-    ('第2步下載已經恢復，下面還寫只能等', ('換你來等', ['下載一段', '下載一段', '下載一段', '播放一段']), KEEP, 'BAD', '下載只能等'),
+    ('第2步下載已經恢復，下面還寫只能等', ('換你來等', ['下載一段', '下載一段', '下載一段', '不行，先等', '播放一段', '下載一段', '播放一段']), KEEP, 'BAD', '下載只能等'),
     ('第7步牌已經離開手上，名牌還說在手上', FULL, FACTS % "if (f.step && f.step.kind === 'give' && f.step.who === 'd') f.woken = 'd'", 'BAD', '拿到空位牌了'),
     ('第7步下載還沒拿到牌，就說拿到了', FULL, FACTS % 'if (f.step && f.step.wake) { f.woken = f.step.wake; f.waits[f.step.wake] = false; }', 'BAD', '拿到空位牌了'),
     ('第7步下載已經放進去，名牌還寫在等', FULL, FACTS % 'if (f.waits.d) memory.k = f.k; if (f.k >= memory.k && f.k <= memory.k + 2) f.waits.d = true', 'BAD', '下載在等空位牌'),
@@ -32,7 +32,7 @@ CASES = [
     ('空位牌的張數照看得到的空格寫', ('牌子', ['先拿一張空位牌']), FACTS % "f.pile = Object.assign({}, f.pile, { E: desk.state.slots - f.count })", 'BAD', '空位牌3張'),
     ('動畫播完說明卡才變高，桌子跳一下', ('牌子', ['先拿一張空位牌', '放進去', '翻面']), "const real = watch; window.watch = text => { document.querySelector('#guide').style.minHeight = '0'; real(text); };", 'JUMP', '說明卡'),
     ('按了名詞，畫面沒有跟著更新', ('生產者消費者', ['對照', '中間', '數量']), "const real = app.scene.wake; app.scene.wake = () => { if (window.FORCE) real(); };", 'STALE', '名牌'),
-    ('第8步，把斷線說成位子放滿了', ('一次斷5秒', ['換成12個', '改先存幾秒', '等3秒', '等3秒', '等1秒', '現在開始播']), "const real = explainWait; window.explainWait = run => { const why = real(run); return Object.assign(why, { full: why.cut, cut: [] }); };", 'CAUSE', '不可能放滿12個位子'),
+    ('第8步，把斷線說成位子放滿了', ('一次斷5秒', ['換成12個', '改等幾秒', '等3秒', '等3秒', '等1秒', '現在開始播']), "const real = explainWait; window.explainWait = run => { const why = real(run); return Object.assign(why, { full: why.cut, cut: [] }); };", 'CAUSE', '不可能放滿12個位子'),
     ('第5步，兩秒沒地方放卻只說少了一段', ('什麼時候播', ['先等1秒', '再等1秒', '再等1秒', '再等1秒', '再等1秒', '再等1秒', '現在開始播']), "const real = explainBuffer; window.explainBuffer = run => { const why = real(run); return Object.assign(why, { lost: why.lost.slice(0, 1) }); };", 'CAUSE', '說少下載1段'),
     ('多了一句沒有登記過的話', ('換你來等', ['播放一段']), "const real = tell; window.tell = (say, note) => real(say, '這一句沒有登記過。');", 'LOST', '這一句沒有登記過'),
 ]

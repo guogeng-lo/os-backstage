@@ -203,6 +203,7 @@ export function createPages(THREE, tools) {
     if (name.startsWith('slot')) { const seat = slotOf(Number(name.slice(4))); return { u: seat.u, h: FLOOR + 1, v: seat.v + 2.3 }; }
     if (name.startsWith('low')) { const seat = slotOf(Number(name.slice(3))); return { u: seat.u, h: FLOOR + .4, v: seat.v - (P === PLACES.tall ? 5.6 : 3.4) }; }
     if (name.startsWith('home')) { const seat = homeOf(Number(name.slice(4))); return { u: seat.u, h: seat.h + .2, v: seat.v + 1.4 }; }
+    if (name === 'before') { const seat = reqOf(0); return { u: seat.u - REQ.w / 2 - .6, h: FLOOR + .3, v: seat.v }; }
     if (name.startsWith('req')) { const seat = reqOf(Number(name.slice(3))); return { u: seat.u, h: FLOOR + 1, v: seat.v + REQ.d / 2 }; }
     if (name.startsWith('line')) { const row = 'AB'.indexOf(name[4]), seat = reqOf(0, row); return { u: seat.u - REQ.w / 2, h: FLOOR + .8, v: seat.v + REQ.d / 2 }; }
     if (name.startsWith('at')) { const seat = reqOf(Number(name.slice(3)), 'AB'.indexOf(name[2])); return { u: seat.u, h: FLOOR + 1, v: seat.v + REQ.d / 2 }; }

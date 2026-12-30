@@ -25,11 +25,12 @@ function pageStory() {
     glide(state[name], to, seconds, value => { state[name] = value; }, { done: done, delay: delay });
   }
   const taken = () => { const state = desk(), done = Math.floor(state.at + 1e-6); return done ? state.steps[done - 1].faults : 0; };
+  const count = () => (narrow() || short() ? '' : '去SSD') + '拿了' + taken() + '次';
   const names = (extra, news) => label([
     { at: '@ssd', text: 'SSD：全部都有', cue: () => guide.step.hint && guide.step.hint.ssd && { text: guide.step.hint.ssd, hot: true }, when: () => desk().duel < .05 && desk().whole < .05 && !(news && news.when()) },
     ...(news ? [Object.assign({ at: '@ssd', look: 'hot' }, news)] : []),
     { at: '@memory', text: () => '記憶體：' + desk().count + '格', cue: () => guide.step.hint && guide.step.hint.memory && { text: guide.step.hint.memory, hot: true }, when: () => desk().duel < .05 },
-    { at: '@req0', text: () => (narrow() ? '' : '去SSD') + '拿了' + taken() + '次', look: 'left', cue: () => guide.step.hint && guide.step.hint.count && { text: (narrow() ? '' : '去SSD') + '拿了' + taken() + '次', hot: true }, when: () => desk().duel < .05 && desk().at >= 1 },
+    { at: () => (short() ? '@before' : '@req0'), text: count, look: 'left count', cue: () => guide.step.hint && guide.step.hint.count && { text: count(), hot: true }, when: () => desk().duel < .05 && desk().at >= 1 },
     ...(extra || [])
   ]);
   const wait = (seconds, act) => later(calm() ? 0 : seconds, act);
@@ -240,7 +241,7 @@ function pageStory() {
     name: '先看到後面', camera: 'page',
     enter() {
       this.open = false;
-      names([{ at: () => '@req' + Math.max(0, desk().look), text: () => '現在要' + nth(LONG[Math.max(0, desk().look)]), look: 'hot', when: () => this.open && !(narrow() && desk().look > 5) }]);
+      names([{ at: () => '@req' + Math.max(0, desk().look), text: () => '現在要' + nth(LONG[Math.max(0, desk().look)]), look: 'hot due', when: () => this.open && !(narrow() && desk().look > 5) }]);
       if (guide.jump && mine) { const show = replayPaging(LONG, 3, mine); lay(LONG, show.steps, LONG.length); this.finish(show); return; }
       this.begin();
     },
@@ -349,7 +350,7 @@ function pageStory() {
     name: '畫一筆', camera: 'page',
     enter() {
       lay(SHORT, simulatePaging(SHORT, 3, 'LRU').steps, 6);
-      names([{ at: '@low0', text: '改過了', look: 'hot', when: () => desk().ink > .95 && desk().leave <= 0 }],
+      names([{ at: '@low0', text: '改過了', look: 'hot foot', when: () => desk().ink > .95 && desk().leave <= 0 }],
         { text: () => (desk().kept > .5 ? 'SSD的第1份也有了' : 'SSD的第1份還是舊的'), when: () => desk().ink > .95 && (desk().leave <= 0 || desk().leave >= 1) });
       if (guide.jump && this.how) { Object.assign(desk(), { ink: 1, leave: 1, how: this.how, kept: this.how === 'save' ? 1 : 0 }); this.finish(); return; }
       this.how = null;
@@ -396,14 +397,18 @@ function pageStory() {
   const terms = {
     name: '頁面置換', camera: 'page',
     enter() {
-      lay(SHORT, simulatePaging(SHORT, 3, 'LRU').steps, 6, { ink: 1 });
+      lay(SHORT, simulatePaging(SHORT, 3, 'LRU').steps, 6);
       app.done.page = true;
       this.show(false);
     },
     show(more) {
+      const how = edit.how;
+      Object.assign(desk(), more ? { ink: 1, leave: 0, kept: 0 } : { ink: how ? 1 : 0, leave: how ? 1 : 0, how: how || 'drop', kept: how === 'save' ? 1 : 0 });
+      app.scene.wake();
       if (more) {
-        label([{ at: '@ssd', text: '一份叫「分頁」Page，大小都一樣' }, { at: '@memory', text: '一格叫「頁框」Frame' }, { at: '@low0', text: '改過的分頁 Dirty Page', look: 'hot' }, { at: '@req0', text: '不在記憶體，叫分頁錯誤 Page Fault', look: 'left' }]);
-        tell('這些東西的正式名稱', '分頁錯誤不是程式寫錯，只是要看的還沒搬進來。要是還有空格，直接放進去就好，不用換掉誰。');
+        const word = (full, brief) => () => (short() ? brief : full);
+        label([{ at: '@ssd', text: word('一份叫「分頁」Page，大小都一樣', '分頁 Page') }, { at: '@memory', text: word('一格叫「頁框」Frame', '頁框 Frame') }, { at: '@low0', text: '改過的分頁 Dirty Page', look: 'hot foot' }, { at: () => (short() ? '@req5' : '@req0'), text: word('不在記憶體，叫分頁錯誤 Page Fault', '分頁錯誤 Page Fault'), look: 'left past' }]);
+        tell('這些東西的正式名稱', '桌上換成剛畫完、還沒存的那一刻。分頁錯誤不是程式寫錯，只是要看的還沒搬進來。');
       } else {
         names();
         tell('滿了要換掉誰，叫頁面置換（Page\u00a0Replacement）', '搬走最早進來的叫FIFO，搬走最久沒用的叫LRU。要是還有空格，就誰都不用搬。');

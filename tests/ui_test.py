@@ -1506,7 +1506,7 @@ def test_cues(browser):
         shown.push(box); } };"""
     WALK = PLAY.replace('const look = () => {', MEASURE + 'const look = () => { measure();', 1).replace('STEP(.2); } run(); return; }', 'for (let n = 0; n < 14; n++) { STEP(.1); measure(); } } run(); return; }', 1)
     out, times, brief, missed, tight = [], 0, [], [], ((640, 360),)
-    for width, height in ((375, 667), (390, 844), (360, 640), (320, 568), (844, 390), (667, 375), (740, 360), (640, 360), (768, 1024), (1024, 576), (1280, 720), (1920, 1080)):
+    for width, height in ((375, 667), (390, 844), (360, 640), (320, 568), (844, 390), (667, 375), (740, 360), (640, 360), (750, 342), (853, 480), (911, 512), (768, 1024), (1024, 576), (1280, 720), (1920, 1080)):
         page = Page(browser, width, height)
         page.run(CLOCK)
         for station in ('intro', 'cpu', 'sync', 'lock', 'page', 'stream'):
@@ -1527,10 +1527,10 @@ def test_cues(browser):
     over = [row for row in out if row[5].startswith('蓋住')]
     rest = [row for row in out if not row[5].startswith('蓋住')]
     roomy = lambda rows: [row for row in rows if row[:2] not in tight]
-    check('12種畫面大小，動畫途中停在任何一刻（量了' + str(times) + '次），名牌都沒有蓋住數字、圖片、鑰匙或別的名牌，按鈕也沒有跑出說明卡', not over, over)
-    check('11種畫面大小（含320×568、橫放的667×375、740×360、844×390），名牌都沒有跑出畫面、離教具太遠，停下來的時候也沒有還藏著的', not roomy(rest), roomy(rest))
-    check('11種畫面大小，途中的短字都看得到，沒有整段都被讓開', not roomy(brief), roomy(brief))
-    check('12種畫面大小，每一站的每一步都量到了', not missed, missed)
+    check('15種畫面大小，動畫途中停在任何一刻（量了' + str(times) + '次），名牌都沒有蓋住數字、圖片、鑰匙或別的名牌，按鈕也沒有跑出說明卡', not over, over)
+    check('14種畫面大小（含320×568、橫放的667×375、740×360、844×390），名牌都沒有跑出畫面、離教具太遠，停下來的時候也沒有還藏著的', not roomy(rest), roomy(rest))
+    check('14種畫面大小，途中的短字都看得到，沒有整段都被讓開', not roomy(brief), roomy(brief))
+    check('15種畫面大小，每一站的每一步都量到了', not missed, missed)
     small = [row for row in rest + brief if row[:2] in tight]
     check('640×360又窄又矮，每一站的每一步，名牌也都看得到，沒有收起來', not small, small)
     check('名牌：沒有程式錯誤', page.errors == [], page.errors)

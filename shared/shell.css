@@ -642,6 +642,7 @@ body:not([data-mode=home]) #hero { opacity: 0; visibility: hidden; }
 .short .plate.past { translate: 0 -50%; margin: .5em 0 0 1.6em; }
 @media (min-width: 860px) { .short .plate.past { margin-left: 2.8em; } }
 .short .plate.count { translate: -100% -50%; margin: -1.5em 0 0; }
+@media (min-width: 850px) { .short .plate.count { padding-inline: .32em; } }
 .short .plate.due { translate: -1em 0; }
 .short[data-station=lock] .plate { padding-inline: .45em; }
 .short .plate.cue { font-size: 12px; }

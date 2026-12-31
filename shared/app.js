@@ -298,7 +298,7 @@ function loop(now) {
   }
   if (!reading) waitForUser(passed);
   if (app.mode === 'lab' && labs[app.station] && !reading) labs[app.station].tick(ms);
-  if (scene && app.mode !== 'lab' && scene.tick(guide.paused ? 0 : ms)) { paintTag(); paintWait(); paintHint(); paintPins(); }
+  if (scene && app.mode !== 'lab' && scene.tick(guide.paused ? 0 : ms)) { paintTag(); paintWait(); paintHint(); paintPins(guide.paused ? 0 : ms); }
   app.spent = performance.now() - began;
 }
 

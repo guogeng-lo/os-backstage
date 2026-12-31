@@ -414,8 +414,37 @@ function makePins(jobs) {
     box.append(pin);
   }
 }
-function hang(node, name) {
+function apart(items, room, low, high) {
+  const groups = [];
+  let used = 0;
+  items.forEach((item, i) => {
+    if (i) used += items[i - 1].half + item.half + room;
+    item.used = used;
+    let group = { at: item.at - used, list: [item] };
+    while (groups.length && groups[groups.length - 1].at > group.at) {
+      const left = groups.pop();
+      const list = left.list.concat(group.list);
+      group = { at: (left.at * left.list.length + group.at * group.list.length) / list.length, list: list };
+    }
+    groups.push(group);
+  });
+  const first = low + items[0].half;
+  const last = Math.max(first, high - items[items.length - 1].half - used);
+  for (const group of groups) for (const item of group.list) item.to = clamp(group.at, first, last) + item.used;
+}
+function spreadPins(ms) {
+  const items = table.state.order.map(id => guide.pins[id]).filter(pin => pin && pin.classList.contains('on')).map(pin => ({ pin: pin, half: pin.offsetWidth / 2, at: app.scene.anchor('@seat' + pin.dataset.id).x }));
+  if (items.length === 0) return;
+  apart(items, 6, 6, innerWidth - 6);
+  const slide = ms > 0 && !calm() && items.every(item => item.pin.shift !== null) && table.state.order.some(id => { const pile = table.stage.pileOf(id); return Math.abs(pile.goal - pile.u) > .02; });
+  for (const { pin, at, to } of items) {
+    pin.shift = slide ? pin.shift + (to - at - pin.shift) * (1 - Math.exp(-ms / 1000 * 8)) : to - at;
+    hang(pin, '@' + pin.dataset.id, pin.shift);
+  }
+}
+function hang(node, name, shift = 0) {
   const at = app.scene.anchor(name);
+  at.x += shift;
   const half = node.offsetWidth / 2 + 6;
   const lean = node.classList.contains('start') ? 0 : short() && node.classList.contains('flank') ? (node.classList.contains('d') ? node.offsetWidth : 0) : node.classList.contains('left') ? 1.2 * parseFloat(getComputedStyle(node).fontSize) : node.classList.contains('side') && (!narrow() || node.classList.contains('beside')) ? 0 : half - 6;
   const x = clamp(at.x, lean + 6, innerWidth - half * 2 + 6 + lean);
@@ -440,7 +469,7 @@ function statusOf(job) {
   return '等了' + Math.floor(state.plan.waited(job.id, time)) + '秒';
 }
 const DESK = ['near', 'table', 'rows', 'count', 'keys', 'pair', 'page', 'film', 'flow'];
-function paintPins() {
+function paintPins(ms = 0) {
   if (!app.scene) return;
   const state = table.state;
   const settled = app.mode === 'guide' && Boolean(guide.step) && (!app.scene.moving || app.scene.arriving > .8);
@@ -451,7 +480,7 @@ function paintPins() {
     const pile = table.stage.pileOf(job.id);
     const visible = cpu && !guide.bare && state.rows.length === 0 && pile.drop > .9 && pile.born > .9;
     pin.classList.toggle('on', visible);
-    if (!visible) continue;
+    if (!visible) { pin.shift = null; continue; }
     const text = statusOf(job);
     if (pin.lastChild.textContent !== text) pin.lastChild.textContent = text;
     const working = Boolean(state.plan) && !guide.sortable && state.time > 0 && state.time < state.plan.total && state.plan.at(state.time) === job.id;
@@ -459,10 +488,10 @@ function paintPins() {
     pin.classList.toggle('sort', guide.sortable);
     pin.tabIndex = guide.sortable ? 0 : -1;
     pin.dataset.turn = guide.sortable ? state.order.indexOf(job.id) + 1 : '';
-    hang(pin, '@' + job.id);
   }
+  spreadPins(ms);
   put($('#chip-name'), cpu && state.aside < .1 && state.chip > .95, '@chip');
-  put($('#photo-name'), cpu && state.photo > .95 && state.photoGone < .05, '@photo', state.hand || state.done ? '圖片好了' + Math.round(state.done / 3 * 100) + '%' : '圖片');
+  put($('#photo-name'), cpu && state.photo > .95 && state.photoGone < .05, '@photo', state.hand || state.done ? (squat() ? '圖片' : '圖片好了') + Math.round(state.done / 3 * 100) + '%' : '圖片');
   const running = cpu && !guide.bare && state.plan && !state.rows.length && state.time > 0 && !guide.sortable;
   const time = running ? Math.min(state.time, state.plan.total) : 0;
   const counting = cpu && state.hand;
@@ -569,7 +598,7 @@ function paintDims(settled, showing) {
   const shade = showing ? guide.dims.find(item => item.kind === 'shade' && item.amount() > .004) : null;
   paintShade(shade);
   const list = guide.dims.filter(item => item.kind !== 'shade' && (item.kind === 'frame' ? settled : showing));
-  const lines = [];
+  const lines = [], waits = [];
   all('.dim').forEach(node => { if (!list.some(item => item.node === node)) node.remove(); });
   for (const item of list) {
     if (item.points) {
@@ -590,9 +619,12 @@ function paintDims(settled, showing) {
     const text = typeof item.text === 'function' ? item.text() : item.text;
     if (item.node.textContent !== text) item.node.textContent = text;
     const wide = item.node.offsetWidth;
-    const at = item.kind === 'wait' ? { x: Math.min(end.x + 10, innerWidth - wide - 6), y: end.y } : { x: clamp(a.x, wide / 2 + 6, innerWidth - wide / 2 - 6), y: a.y };
+    if (item.kind === 'wait') { waits.push({ node: item.node, x: Math.min(end.x + 10, innerWidth - wide - 6), half: item.node.offsetHeight / 2, at: end.y }); continue; }
+    const at = { x: clamp(a.x, wide / 2 + 6, innerWidth - wide / 2 - 6), y: a.y };
     item.node.style.transform = 'translate(' + at.x + 'px,' + at.y + 'px)';
   }
+  if (waits.length) apart(waits.sort((one, two) => one.at - two.at), 2, 0, innerHeight);
+  for (const item of waits) item.node.style.transform = 'translate(' + item.x + 'px,' + item.to + 'px)';
   box.replaceChildren(...lines);
 }
 function rowTags(list) {

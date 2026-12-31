@@ -484,7 +484,9 @@ export function createStage(THREE, options) {
     if (name.startsWith('cap')) { const at = locate(Number(name.slice(3)), true); return world(at.u, FLOOR, rowV(0, many || 1, at.piece) + ROW + edge + 1.1); }
     if (name.startsWith('end')) { const [row, second] = name.slice(3).split(',').map(Number); const at = locate(second, true); return world(at.u, FLOOR, rowV(row, many, at.piece) + ROW - edge - .1); }
     if (name.startsWith('row')) return world(-L.span / 2, FLOOR + BLOCK.h, rowV(Number(name.slice(3)), many, 0) + ROW + edge + .15);
-    const pile = pileOf(name);
+    const seat = name.startsWith('seat');
+    const pile = pileOf(seat ? name.slice(4) : name);
+    if (pile && seat) return world(pile.goal, FLOOR + pile.layers * BLOCK.h + .15, L.line.v + edge);
     return pile ? world(pile.u, FLOOR + pile.layers * BLOCK.h + .15 + pile.raise, L.line.v + edge) : world(0, 0, 0);
   }
   const overChip = p => Math.abs(p.u - L.chip.u) < 3.4 && Math.abs(p.v - L.chip.v) < 3.2;

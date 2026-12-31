@@ -1133,7 +1133,7 @@ level([...asks, this.secs(), { choice: true, text: '會' }, { choice: true, text
       const word = ([at, text, plainWord, look]) => ({ at: at, text: () => (plainWord && !narrow() ? plainWord + ' ' : '') + text, look: look, when: on });
       if (group) { label(group.at.map(word)); tell(...group.say); } else {
         label([word(['@net', '生產者']), word(['@screen', '消費者'])]);
-        tell('生產者消費者問題（Producer-\u2060Consumer）', '下載做新的，是生產者。播放拿去用，是消費者。暫存區（Buffer）位子有限，兩邊才要互相等。');
+        tell('生產者消費者問題（Producer-\u2060Consumer）', '下載做新的，是生產者。播放拿去用，是消費者。暫存區（Buffer）滿了下載等，空了播放等。');
       }
       const book = { quiet: true, icon: 'book', open: Boolean(group), text: group ? '收起專有名詞' : '對照專有名詞', act: () => { this.show(group ? null : 'two'); $('#acts [aria-expanded]').focus({ preventScroll: true }); } };
       const tabs = group ? Object.keys(GROUPS).map(name => ({ choice: true, tab: true, text: GROUPS[name].tab, on: name === key, act: () => { this.show(name); refocus(Object.keys(GROUPS).indexOf(name)); } })) : [];

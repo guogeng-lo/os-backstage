@@ -422,7 +422,7 @@ function syncStory() {
       set(rehearse('mutex', rehearse('mutex', locked).done ? locked : DEMO_LOCK), 6, { key: 1 });
       app.done.sync = true;
       label([{ at: '@plate', text: '共用的資料' }, { at: () => (document.body.classList.contains('tiny') ? '@keytop' : '@key'), text: () => (narrow() ? '鎖' : '互斥鎖'), look: 'side beside above' }]);
-      tell('該等的等，該做的做，叫程序同步（Synchronization）', '用鎖輪流改只是其中一種做法。這種鎖叫互斥鎖（Mutex），拿著它做的三步叫臨界區間（Critical Section），少管一步一樣會出錯。');
+      tell('該等的等，該做的做，叫程序同步（Synchronization）', '用鎖輪流改只是其中一種做法。這種鎖叫互斥鎖（Mutex），拿著它做的三步叫臨界區間（Critical Section），少鎖一步還是可能算錯。');
       free({ quiet: true, text: '從頭再玩', act: () => { broke = []; fixed = []; locked = []; toStep(0); } }, { choice: true, text: '如果有兩把鑰匙呢？', act: () => openStation('lock') }, { text: '第3站：記憶體滿了怎麼辦？', act: () => openStation('page') });
     }
   };

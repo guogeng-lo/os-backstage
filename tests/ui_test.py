@@ -2087,11 +2087,18 @@ BRANCH = """window.PICKS = () => [...document.querySelectorAll('#acts button, #o
   window.FOLLOW = (station, index, path) => { if (app.station !== station || app.mode !== 'guide') { openStation(station); SETTLE(); } guide.steps[index].live = false; toStep(index); SETTLE(); for (const text of path) { const at = NAMED().indexOf(text); if (at < 0) return ['沒有這顆按鈕', text]; PICKS()[at].click(); SETTLE(); STEP(2); SETTLE(); if (guide.busy) return ['停不下來', text]; if (app.mode !== 'guide' || app.station !== station || guide.index !== index) return ['離開']; } return ['看', [guide.step.name, document.querySelector('#say').textContent, document.querySelector('#note').textContent, NAMED().join('／')].join('｜'), FITS().bad, HUNG(), HEADS(), NAMED()]; };"""
 
 
+OVER = """window.OVER = () => { const out = [], low = document.querySelector('#guide').getBoundingClientRect().top, high = document.querySelector('header').getBoundingClientRect().bottom;
+  const shown = [...document.querySelectorAll('#pins .on')].filter(node => { const style = getComputedStyle(node); return !node.classList.contains('aside') && !node.classList.contains('tip') && node.textContent.trim() && style.visibility !== 'hidden' && Number(style.opacity) > .5 && node.offsetWidth > 1; }).map(node => ({ name: (node.id || node.className.split(' ')[0]) + ' ' + node.textContent.trim(), box: node.getBoundingClientRect() }));
+  shown.forEach((one, i) => { const a = one.box; if (a.left < -1 || a.right > innerWidth + 1 || a.top < high - 4 || a.bottom > low + 1) out.push('跑出去：' + one.name);
+    for (const two of shown.slice(0, i)) { const b = two.box, w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top); if (w > 1 && h > 1) out.push('疊到：' + two.name + '｜' + one.name + '，寬' + w.toFixed(1) + '高' + h.toFixed(1)); } });
+  return out; };"""
+
+
 def test_branches(browser):
-    wrong, cut, heads, stuck, tiny, count = [], [], [], [], [], {}
+    wrong, cut, heads, stuck, tiny, crossed, count = [], [], [], [], [], [], {}
     for width, height in [item[:2] for item in SCREENS] + [(640, 360), (667, 331), (750, 342)]:
         page = Page(browser, width, height)
-        page.run(CLOCK + FITS + BRANCH + "document.head.append(Object.assign(document.createElement('style'), { textContent: '*, *::before, *::after { transition: none !important; animation: none !important; }' }));")
+        page.run(CLOCK + FITS + BRANCH + OVER + "document.head.append(Object.assign(document.createElement('style'), { textContent: '*, *::before, *::after { transition: none !important; animation: none !important; }' }));")
         for station in ('intro', 'cpu', 'sync', 'lock', 'page', 'stream'):
             page.run('openStation(value); SETTLE();', station)
             for index, name in enumerate(page.run('return guide.steps.map(step => step.name)')):
@@ -2108,6 +2115,8 @@ def test_branches(browser):
                     if got[1] in seen:
                         continue
                     seen.add(got[1])
+                    over = page.run('return OVER()')
+                    crossed += [(*where, over)] if over else []
                     wrong += [(*where, got[2])] if got[2] else []
                     if got[3]:
                         (tiny if (width, height) in ((640, 360), (667, 331)) else cut).append((*where, got[3]))
@@ -2119,6 +2128,7 @@ def test_branches(browser):
     total = sum(count.values())
     check('17種畫面大小，每一步能按的都按過（%d種畫面），說明和按鈕都看得到、按得到' % total, not wrong and total > 4000, (wrong, count))
     check('15種畫面大小，每一條岔路停下來，名牌都沒有藏著、跑出去、互相蓋住', not cut, cut)
+    check('17種畫面大小，每一條岔路停下來，桌上的字（工作名牌、名牌、秒數、三條線、比較列）兩兩都沒有疊到', not crossed, crossed)
     check('每一條岔路的說明，標點都沒有跑到一行的最前面', not heads, heads)
     check('每一條岔路都停得下來，按鈕跟開頭走一樣，沒有程式錯誤', not stuck, stuck)
     check('640×360和667×331又窄又矮，每一條岔路停下來，名牌也都看得到，沒有收起來', not tiny, tiny)
@@ -2142,6 +2152,132 @@ LOOKED = """window.MET = {}; window.RUSH = []; window.DENSE = []; const same = t
         for (let i = at; i < at + word.length && fine; i++) { const range = document.createRange(); range.setStart(node, map[i]); range.setEnd(node, map[i] + 1); const box = range.getBoundingClientRect(); if (box.width < 1) continue; const x = box.left + box.width / 2, y = box.top + box.height / 2, top = x >= 0 && x <= innerWidth && y >= 0 && y <= innerHeight ? document.elementFromPoint(x, y) : null; fine = Boolean(top) && (top === node.parentNode || node.parentNode.contains(top)); }
         if (!fine) continue; if (guide.busy) { if (!RUSH.includes(word)) RUSH.push(word); continue; } MET[word] = MET[word] || document.querySelector('#count').textContent; } } };
   { const real = window.STEP; window.STEP = seconds => { for (let left = seconds; left > 0; left -= .25) { real(Math.min(.25, left)); if (window.WATCH) LOOK(WATCH); } }; }"""
+
+
+TAPPED = [(320, 568), (320, 570), (320, 580), (320, 600), (320, 620), (350, 568), (360, 568), (375, 580), (320, 640), (330, 740), (340, 740), (350, 740), (360, 590), (360, 600), (360, 620), (360, 640), (360, 740), (375, 600), (375, 620), (375, 640), (375, 667), (390, 620), (390, 844), (412, 620), (412, 740), (667, 331), (750, 342), (667, 375), (640, 360), (844, 390), (1024, 576), (1024, 768), (1280, 720)]
+NAMETAGS = """const out = [], pins = [...document.querySelectorAll('.pin.on.sort')].sort((one, two) => one.getBoundingClientRect().left - two.getBoundingClientRect().left), boxes = pins.map(node => node.getBoundingClientRect());
+  if (pins.length !== 3) return ['名牌只有' + pins.length + '塊']; const low = document.querySelector('#guide').getBoundingClientRect().top, chip = document.querySelector('#chip-name.on'), ruler = app.scene.anchor('@tick0').y;
+  pins.forEach((pin, i) => { const box = boxes[i], id = pin.dataset.id, spots = [];
+    for (const x of [1.5, box.width / 4, box.width / 2, box.width * .75, box.width - 1.5]) for (const y of [1.5, box.height / 2, box.height - 1.5]) { const edge = x < 2 || x > box.width - 2, side = y < 2 || y > box.height - 2; if (!(edge && side)) spots.push([box.left + x, box.top + y, '外框']); }
+    for (const part of pin.querySelectorAll('b, span')) { const text = document.createRange(); text.selectNodeContents(part); const r = text.getBoundingClientRect(); for (const x of [r.left + 1, r.left + r.width / 2, r.right - 1]) spots.push([x, r.top + r.height / 2, part.textContent]); }
+    for (const [x, y, what] of spots) { const hit = document.elementFromPoint(x, y), got = hit && hit.closest('.pin'); if (got !== pin) out.push(id + '的' + what + '按到' + (got ? got.dataset.id : hit ? hit.id || hit.tagName : '外面')); }
+    if (box.left < 2 || box.right > innerWidth - 2) out.push(id + '跑出畫面'); if (box.bottom > low || box.bottom > ruler) out.push(id + '蓋到尺或說明卡');
+    const pile = app.scene.anchor('@' + id).x; if (pile < box.left || pile > box.right) out.push(id + '的名牌離開自己的方塊');
+    if (Number(pin.dataset.turn) !== i + 1) out.push(id + '的號碼不對'); if (i && box.left - boxes[i - 1].right < 4) out.push(pins[i - 1].dataset.id + '和' + id + '只隔' + (box.left - boxes[i - 1].right).toFixed(1));
+    if (chip) { const c = chip.getBoundingClientRect(); if (Math.min(c.right, box.right) - Math.max(c.left, box.left) > 1 && Math.min(c.bottom, box.bottom) - Math.max(c.top, box.top) > 1) out.push(id + '蓋到CPU'); } });
+  return out;"""
+
+
+def test_tapping(browser):
+    crowded, astray, far = [], [], []
+    EDGES = {'名字最右邊': "const r = document.createRange(); r.selectNodeContents(pin.querySelector('b')); const b = r.getBoundingClientRect(); return [b.right - 2, b.top + b.height / 2]",
+             '外框左邊': "const b = pin.getBoundingClientRect(); return [b.left + 3, b.top + b.height / 2]", '外框右邊': "const b = pin.getBoundingClientRect(); return [b.right - 3, b.top + b.height / 2]"}
+
+    def look(page, where):
+        got = page.run(NAMETAGS)
+        if got:
+            crowded.append((*where, got))
+
+    def press(page, pick, edge, where, pause):
+        order = page.run('return table.state.order.slice()')
+        x, y = page.run("const pin = guide.pins[value]; " + EDGES[edge], order[pick])
+        (page.page.touchscreen.tap if where[0] < 1000 else page.page.mouse.click)(x, y)
+        page.page.wait_for_timeout(pause)
+        want = order[:pick - 1] + [order[pick], order[pick - 1]] + order[pick + 1:]
+        if page.run('return table.state.order.slice()') != want:
+            astray.append((*where, edge, '點' + order[pick], order, '應該是', want, '結果', page.run('return table.state.order.slice()')))
+
+    def begin(page):
+        page.run("toStep(guide.steps.findIndex(step => step.name === '換你排'));")
+        page.page.wait_for_function("() => guide.sortable && [...document.querySelectorAll('#acts button')].some(node => node.textContent === '照這個順序做') && document.querySelectorAll('.pin.on.sort').length === 3", timeout=60000)
+
+    def around(page, where, pause, edges):
+        seen = set()
+        for edge in edges:
+            for turn in range(6):
+                look(page, where)
+                press(page, 2 - turn % 2, edge, where, pause)
+                seen.add(''.join(page.run('return table.state.order')))
+        if len(seen) != 6 and not astray:
+            astray.append((*where, '只排到', sorted(seen)))
+    for width, height in TAPPED:
+        page = Page(browser, width, height, '?station=cpu&dpr=.2', has_touch=width < 1000, reduced_motion='reduce')
+        page.page.locator('#guide button:visible:enabled').filter(has_text='圖片').first.click()
+        page.page.wait_for_timeout(500)
+        begin(page)
+        page.page.wait_for_timeout(700)
+        around(page, (width, height, '減少動態'), 220, EDGES)
+        far += [(width, height, page.errors)] if page.errors else []
+        page.close()
+    for width, height in ((320, 568), (375, 580), (375, 667), (667, 331), (1280, 720)):
+        page = Page(browser, width, height, '?station=cpu&dpr=.2', has_touch=width < 1000)
+        page.page.locator('#guide button:visible:enabled').filter(has_text='圖片').first.click()
+        page.page.wait_for_timeout(500)
+        begin(page)
+        page.page.wait_for_timeout(1500)
+        around(page, (width, height, '一般動畫'), 1000, ['名字最右邊'])
+        far += [(width, height, page.errors)] if page.errors else []
+        page.close()
+    check('33種畫面大小，第1站自己排的時候，三塊名牌中間留得出空隙，從頭到尾每個地方按下去都是它自己，也沒有離開自己的方塊、沒有蓋到CPU、尺、說明卡（6種順序）', not crowded, crowded)
+    check('真的點在名牌的左邊、右邊、名字最後一個字，往前移的都是點到的那一件，不是旁邊那一件（6種順序，減少動態33種大小，一般動畫5種）', not astray, astray)
+    page = Page(browser, 320, 568, '?dpr=.2', has_touch=True, reduced_motion='reduce')
+
+    def click(*words):
+        for word in words:
+            page.page.locator('#guide button:visible:enabled, #start:visible').filter(has_text=word).first.click(timeout=30000)
+            page.page.wait_for_timeout(260)
+    crowded, astray = [], []
+    page.page.wait_for_timeout(500)
+    click('打開主機', 'SSD', '打開影片', '換誰', '誰安排', '遇到什麼', '第1站', '圖片', '看電腦原本', '把CPU拿到桌上', '變成方塊', '開始做', '為什麼等了', '最後面', '直接看結果', '大家平均', '三條線', '換個順序')
+    page.page.wait_for_timeout(700)
+    ways = [('從首頁按過來', lambda: None)]
+    for size in ((360, 640), (375, 667), (667, 331), (320, 568)):
+        ways.append(('轉成%d×%d' % size, lambda size=size: turned(page, size, 700)))
+    ways += [('上一步再回來', lambda: (page.page.locator('#guide button[aria-label="上一步"]').click(), page.page.wait_for_timeout(500), click('換個順序'))), ('做完再試一次', lambda: (click('照這個順序做'), page.page.wait_for_timeout(900), click('再試一次')))]
+    for way, go in ways:
+        go()
+        page.page.wait_for_timeout(700)
+        look(page, (320, 568, way))
+        press(page, 1, '名字最右邊', (320, 568, way), 300)
+        look(page, (320, 568, way, '點完'))
+    check('從首頁一路按到自己排，中途換四種視窗大小、上一步再回來、做完再試一次，名牌都分得開，點到誰就移誰', not crowded and not astray and not page.errors, (crowded, astray, page.errors))
+    check('自己排順序的時候沒有程式錯誤', not far, far)
+    page.close()
+
+
+def test_crowd(browser):
+    crossed, passing, total = [], [], 0
+    still = "document.head.append(Object.assign(document.createElement('style'), { textContent: '*, *::before, *::after { transition: none !important; animation: none !important; }' }));"
+    for width, height in TAPPED[1:8] + [(412, 740)]:
+        page = Page(browser, width, height)
+        page.run(CLOCK + FITS + BRANCH + OVER + still + "openStation('cpu'); SETTLE(); HIT('圖片'); SETTLE();")
+        for index, name in enumerate(page.run('return guide.steps.map(step => step.name)')):
+            seen, paths = set(), [[]]
+            while paths and len(seen) < 25:
+                path = paths.pop(0)
+                got = page.run('return FOLLOW(...value)', ['cpu', index, path])
+                if got[0] != '看' or got[1] in seen:
+                    continue
+                seen.add(got[1])
+                over = page.run('return OVER()')
+                crossed += [(width, height, name, '→'.join(path), over)] if over else []
+                paths += [path + [text] for text in got[5]] if len(path) < 6 else []
+            total += len(seen)
+        crossed += [(width, height, page.errors)] if page.errors else []
+        page.close()
+    check('第1站另外8種直式大小，每一條岔路停下來（%d種畫面），桌上的字兩兩都沒有疊到' % total, not crossed and total > 250, (crossed, total))
+    for width, height in ((320, 568), (360, 568), (375, 667), (667, 331), (750, 342), (1024, 576), (1024, 768), (1280, 720)):
+        page = Page(browser, width, height)
+        page.run(CLOCK + FITS + BRANCH + OVER + still + """window.HELD = new Map(); window.LONG_OVER = []; const real = window.STEP, card = document.querySelector('#guide'); let tall = 0; window.STEP = seconds => { for (let left = seconds; left > 1e-6; left -= .1) { if (tall !== card.offsetHeight) { tall = card.offsetHeight; layout(); } real(Math.min(.1, left)); const now = OVER(), names = now.map(text => guide.step.name + ' ' + text.replace(/[\\d.]+/g, '#')); for (const key of [...HELD.keys()]) if (!names.includes(key)) HELD.delete(key); names.forEach((key, i) => { HELD.set(key, (HELD.get(key) || 0) + 1); if (HELD.get(key) === 5) LONG_OVER.push(guide.step.name + ' ' + now[i]); }); } }; openStation('cpu'); SETTLE();""")
+        for turn in range(110):
+            if page.run('return guide.step.name') == 'CPU排程':
+                break
+            page.run(PLAY, turn)
+        page.run("GO('CPU排程'); HIT('短的一直來'); SETTLE(); HIT('輪流'); SETTLE(); HIT('2秒'); SETTLE();")
+        got = page.run('return LONG_OVER')
+        passing += [(width, height, got)] if got or page.errors else []
+        page.close()
+    check('第1站和1+的動畫途中，8種畫面大小，桌上的字沒有疊在一起超過0.5秒', not passing, passing)
 
 
 def test_words(browser):
@@ -3141,7 +3277,7 @@ GENERAL = """
 下面｜一直按同一個，它要的那種牌就會愈來愈少。
 下面｜下載#段要#秒，可是影片#秒就播掉#段。
 下面｜下載一交出牌，播放就可以繼續了
-下面｜下載做新的，是生產者。播放拿去用，是消費者。暫存區（Buffer）位子有限，兩邊才要互相等。
+下面｜下載做新的，是生產者。播放拿去用，是消費者。暫存區（Buffer）滿了下載等，空了播放等。
 下面｜下載到了嗎？
 下面｜下載是Producer，播放是Consumer
 下面｜下載跟得上嗎？
@@ -4617,7 +4753,7 @@ TESTS = {
         test_p0, test_lab, test_sync_lab, test_lock_lab, test_page_lab, test_stream_lab, test_edges, test_pages, test_readme,
     ],
     'SOFT': [
-        test_loading, test_about, test_home, test_answer, test_choose, test_guide, test_sync, test_lock, test_watch, test_moves, test_controls, test_routes, test_waiting, test_rotate, test_gate, test_dragging, test_ink, test_branches, test_words, test_sorted, test_stale, test_cues, test_return, test_halfway,
+        test_loading, test_about, test_home, test_answer, test_choose, test_guide, test_sync, test_lock, test_watch, test_moves, test_controls, test_routes, test_waiting, test_rotate, test_gate, test_dragging, test_ink, test_branches, test_tapping, test_crowd, test_words, test_sorted, test_stale, test_cues, test_return, test_halfway,
         test_phone, test_again, test_intro, test_entries, test_page, test_stream, test_turn, test_cards, test_tokens, test_stream_rest, test_causes, test_truth, test_scenes, test_steady, test_ruler, test_chapters, test_same, test_reason, test_measure,
         test_leave, test_sound, test_header, test_calm, test_redraw, test_terms, test_ways, test_squat, test_framing, test_labels,
     ]

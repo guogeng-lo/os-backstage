@@ -2194,12 +2194,13 @@ def test_tapping(browser):
     def around(page, where, pause, edges):
         seen = set()
         for edge in edges:
-            for turn in range(6):
+            for turn in range(12):
                 look(page, where)
-                press(page, 2 - turn % 2, edge, where, pause)
-                seen.add(''.join(page.run('return table.state.order')))
-        if len(seen) != 6 and not astray:
-            astray.append((*where, '只排到', sorted(seen)))
+                pick = 2 - turn % 2 if turn < 6 else 1 + turn % 2
+                seen.add((''.join(page.run('return table.state.order')), pick))
+                press(page, pick, edge, where, pause)
+        if len(seen) != 12 and not astray:
+            astray.append((*where, '只點到', sorted(seen)))
     for width, height in TAPPED:
         page = Page(browser, width, height, '?station=cpu&dpr=.2', has_touch=width < 1000, reduced_motion='reduce')
         page.page.locator('#guide button:visible:enabled').filter(has_text='圖片').first.click()
@@ -2219,7 +2220,7 @@ def test_tapping(browser):
         far += [(width, height, page.errors)] if page.errors else []
         page.close()
     check('33種畫面大小，第1站自己排的時候，三塊名牌中間留得出空隙，從頭到尾每個地方按下去都是它自己，也沒有離開自己的方塊、沒有蓋到CPU、尺、說明卡（6種順序）', not crowded, crowded)
-    check('真的點在名牌的左邊、右邊、名字最後一個字，往前移的都是點到的那一件，不是旁邊那一件（6種順序，減少動態33種大小，一般動畫5種）', not astray, astray)
+    check('真的點在名牌的左邊、右邊、名字最後一個字，往前移的都是點到的那一件，不是旁邊那一件（6種順序，每一種的第2塊和第3塊都點，減少動態33種大小，一般動畫5種）', not astray, astray)
     page = Page(browser, 320, 568, '?dpr=.2', has_touch=True, reduced_motion='reduce')
 
     def click(*words):

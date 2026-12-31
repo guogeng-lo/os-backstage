@@ -2163,7 +2163,7 @@ NAMETAGS = """const out = [], pins = [...document.querySelectorAll('.pin.on.sort
     for (const [x, y, what] of spots) { const hit = document.elementFromPoint(x, y), got = hit && hit.closest('.pin'); if (got !== pin) out.push(id + '的' + what + '按到' + (got ? got.dataset.id : hit ? hit.id || hit.tagName : '外面')); }
     if (box.left < 2 || box.right > innerWidth - 2) out.push(id + '跑出畫面'); if (box.bottom > low || box.bottom > ruler) out.push(id + '蓋到尺或說明卡');
     const pile = app.scene.anchor('@' + id).x; if (pile < box.left || pile > box.right) out.push(id + '的名牌離開自己的方塊');
-    if (Number(pin.dataset.turn) !== i + 1) out.push(id + '的號碼不對'); if (i && box.left - boxes[i - 1].right < 4) out.push(pins[i - 1].dataset.id + '和' + id + '只隔' + (box.left - boxes[i - 1].right).toFixed(1));
+    if (Number(pin.dataset.turn) !== i + 1) out.push(id + '的號碼不對'); if (i && box.left - boxes[i - 1].right < 5.95) out.push(pins[i - 1].dataset.id + '和' + id + '只隔' + (box.left - boxes[i - 1].right).toFixed(1));
     if (chip) { const c = chip.getBoundingClientRect(); if (Math.min(c.right, box.right) - Math.max(c.left, box.left) > 1 && Math.min(c.bottom, box.bottom) - Math.max(c.top, box.top) > 1) out.push(id + '蓋到CPU'); } });
   return out;"""
 
@@ -2173,8 +2173,17 @@ def test_tapping(browser):
     EDGES = {'名字最右邊': "const r = document.createRange(); r.selectNodeContents(pin.querySelector('b')); const b = r.getBoundingClientRect(); return [b.right - 2, b.top + b.height / 2]",
              '外框左邊': "const b = pin.getBoundingClientRect(); return [b.left + 3, b.top + b.height / 2]", '外框右邊': "const b = pin.getBoundingClientRect(); return [b.right - 3, b.top + b.height / 2]"}
 
+    PLACES = "return JSON.stringify([...document.querySelectorAll('.pin.on.sort')].map(node => { const box = node.getBoundingClientRect(); return [box.left, box.top]; }))"
+
     def look(page, where):
-        got = page.run(NAMETAGS)
+        last, same = None, 0
+        for _ in range(100):
+            now = page.run(PLACES)
+            last, same = now, same + 1 if now == last else 1
+            if same == 3:
+                break
+            page.page.wait_for_timeout(50)
+        got = page.run(NAMETAGS) + ([] if same == 3 else ['名牌停不下來'])
         if got:
             crowded.append((*where, got))
 

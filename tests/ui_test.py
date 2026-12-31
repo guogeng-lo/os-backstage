@@ -1298,7 +1298,7 @@ def test_sync(browser):
     page.run(MAIN)
     check('最後才說競爭情況（Race Condition），也說剛好得到2不代表沒問題', '競爭情況（Race Condition）' in said(page) and '執行緒' in said(page) and '剛好得到2，問題還是在' in said(page), said(page))
     page.run(MAIN)
-    check('最後說程序同步、Mutex、臨界區間，也說了鎖用錯還是會出錯', all(word in said(page) for word in ('程序同步', 'Mutex', '臨界區間（Critical Section）', '一樣會出錯', '其中一種做法', '該等的等')), said(page))
+    check('最後說程序同步、Mutex、臨界區間，也說了鎖用錯還是會出錯', all(word in said(page) for word in ('程序同步', 'Mutex', '臨界區間（Critical Section）', '少鎖一步還是可能算錯', '其中一種做法', '該等的等')), said(page))
     check('第2站最後可以直接接第3站', '第3站' in page.run("return document.querySelector('#acts .main').textContent"))
     page.run("goHome(); STEP(.8);")
     check('回首頁後，橘線會標在還沒看的那一站', page.run("const first = document.querySelector('#start').dataset.to; app.done.intro = true; openStation('sync'); STEP(1); goHome(); return [app.mode, first, document.querySelector('#stations .here').dataset.station]") == ['home', 'intro', 'cpu'])

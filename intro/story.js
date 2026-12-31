@@ -80,7 +80,7 @@ function introStory() {
       app.scene.hover(null);
       place(at('ram', .8));
       const done = () => {
-        tell('CPU照著程式（Program）的指令處理資料', '它一次只從記憶體拿一小份，做完再放回去，影片就這樣一份一份處理完。');
+        tell('CPU照著程式（Program）的指令處理資料', '每次只從記憶體拿一小份，做完放回去，一份一份處理完。');
         free(next('那是誰安排這些事？'));
       };
       const trip = left => {
@@ -88,7 +88,7 @@ function introStory() {
         parcels.push(item);
         glide(0, 1, .8, value => { item.t = value; show(); }, { delay: .1, done: () => {
           playSound('tick');
-          this.hint = { cpu: '拿一小份來做' };
+          this.hint = { cpu: short() ? '拿一小份' : '拿一小份來做' };
           glide(1, 0, .8, value => { item.t = value; show(); }, { delay: left === 3 ? .9 : .35, done: () => { parcels.splice(parcels.indexOf(item), 1); this.hint = { ram: '做完放回去' }; show(); if (left > 1) trip(left - 1); else later(calm() ? 0 : .8, () => { this.hint = {}; guide.replay = start; done(); }); } });
         } });
       };

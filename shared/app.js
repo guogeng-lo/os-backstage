@@ -1,5 +1,6 @@
 /*! OS：幕後 | Copyright (c) 2026 guogeng-lo | 保留所有權利，見LICENSE.txt */
 const STATIONS = {
+  open: { lab: false },
   cpu: { ask: ['三個工作同時開始，', '誰該先做？'], part: 'pumpFar', lean: 'leanCpu', at: 'cpuTop', hint: 'CPU，一次做一個' },
   sync: { ask: ['明明加了兩次，', '為什麼結果只有1？'], part: ['pumpFar', 'ramFar'], lean: 'leanSync', at: 'ramTop', hint: '共用的計數器 0' },
   lock: {},
@@ -13,10 +14,11 @@ const SCREEN_STORY = simulateSchedule(SCREEN_JOBS, { algo: 'FCFS' });
 const smoothstep = t => t * t * (3 - 2 * t);
 
 const ROUTE = { intro: '打開主機', cpu: '開始第1站', sync: '接著看第2站', page: '接著看第3站', stream: '接著看第4站' };
-const CALLED = { intro: '認識主機', cpu: '第1站', sync: '第2站', lock: '死結', page: '第3站', stream: '第4站' };
+const CALLED = { intro: '認識主機', open: '打開程式', cpu: '第1站', sync: '第2站', lock: '死結', page: '第3站', stream: '第4站' };
 const LINE = Object.keys(CALLED);
 const CHAPTERS = [
   { no: '0', station: 'intro', name: '認識主機', about: 'CPU、記憶體、SSD在哪裡' },
+  { no: '0+', station: 'open', name: '打開程式', about: '行程、執行緒', more: true },
   { no: '1', station: 'cpu', name: '誰先執行', about: 'CPU排程' },
   { no: '1+', station: 'cpu', name: '輪不到', about: '飢餓、輪流做', more: true, extra: true },
   { no: '2', station: 'sync', name: '少算一次', about: '程序同步' },
@@ -149,7 +151,7 @@ function openStation(name, how = {}) {
   setMode('guide', name);
   point(null);
   visit('?station=' + name);
-  const steps = () => ({ intro: introStory, cpu: cpuStory, sync: syncStory, lock: lockStory, page: pageStory, stream: streamStory })[name]();
+  const steps = () => ({ intro: introStory, open: openStory, cpu: cpuStory, sync: syncStory, lock: lockStory, page: pageStory, stream: streamStory })[name]();
   if (how.extra) { const list = place ? place.steps : steps(); openGuide(list, list.findIndex(step => step.extra)); }
   else if (place && (how.back || halfway)) resume(place);
   else openGuide(steps());

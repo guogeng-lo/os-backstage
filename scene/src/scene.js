@@ -482,7 +482,7 @@ export async function createScene(canvas, A, options = {}) {
   }
 
   function upload() {
-    const maps = new Set([...stage.counter.prepare(), ...stage.pages.prepare(), ...stage.stream.prepare()].map(material => material.map));
+    const maps = new Set([...stage.counter.prepare(), ...stage.pages.prepare(), ...stage.stream.prepare(), ...stage.open.prepare()].map(material => material.map));
     stage.scene.traverse(o => { if (o.material) { maps.add(o.material.map); maps.add(o.material.userData.done); } });
     for (const map of Object.values(reel)) maps.add(map);
     for (const map of maps) if (map) renderer.initTexture(map);
@@ -519,13 +519,15 @@ export async function createScene(canvas, A, options = {}) {
     Object.assign(stage.pages.state, { list: [1, 2], steps: [{ page: 1, hit: false, frame: 0, evicted: null, frames: [1, null, null] }, { page: 1, hit: true, frame: 0, evicted: null, frames: [1, null, null] }], at: 1.5 });
     Object.assign(stage.locks.state, { frames: [{ keys: ['A', 'B', 'B', 'A'], photo: { A: 0, B: 1 } }], waits: ['A', 'B'].map((who, i) => ({ who: who, lock: 1 - i, from: 0, to: 9 })), pull: { A: 1, B: 1 }, spare: 1 });
     Object.assign(stage.stream.state, { ops: [{ play: 1, from: 0, got: 2, to: 1, over: null, link: 'down', tray: [null, 2, null], count: 1, shown: 1, next: 3, read: 0, write: 1 }], at: .5, net: [1], spots: [0] });
-    for (const set of ['cpu', 'cpu', 'sync', 'sync', 'lock', 'lock', 'page', 'page', 'stream', 'stream']) { stage.state.set = set; stage.refresh(); renderer.render(stage.scene, camera); }
+    Object.assign(stage.open.state, { ops: [{ op: 'open', slot: 0 }, { op: 'inside', shared: [4, 5], down: 6, play: 3 }, { op: 'run', load: 6, play: 4, cut: true }], at: 2.5, strip: 1, split: 1, zoom: .5 });
+    for (const set of ['cpu', 'cpu', 'sync', 'sync', 'lock', 'lock', 'page', 'page', 'stream', 'stream', 'open', 'open']) { stage.state.set = set; stage.refresh(); renderer.render(stage.scene, camera); }
     renderer.setScissorTest(false);
     stage.state.set = 'cpu';
     Object.assign(stage.counter.state, { key: 0, glow: 0 });
     Object.assign(stage.locks.state, { frames: [stage.locks.start], waits: [], pull: { A: 0, B: 0 }, spare: 0 });
     Object.assign(stage.pages.state, { list: [], steps: [], at: 0 });
     Object.assign(stage.stream.state, { ops: [], at: 0, net: [], spots: [] });
+    Object.assign(stage.open.state, { ops: [], at: 0, strip: 0, split: 0, zoom: 0 });
     Object.assign(stage.state, { mat: 0, chip: 0, ruler: 0, busy: 0, photo: 0 });
     st.hover = null; glow = 0;
     copyPose(keep, view);

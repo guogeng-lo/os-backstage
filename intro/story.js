@@ -125,7 +125,7 @@ function introStory() {
         return { at: item.at, text: item.text, look: 'ask ' + (item.side || ''), scene: true, act: () => openStation(item.station), enter: light, leave: dim, props: { 'data-to': item.station, onfocus: light, onblur: dim } };
       }));
       tell('程式一多，就要有人決定。換你來當作業系統', all);
-      free({ text: '第1站：誰先執行？', act: () => openStation('cpu') });
+      free({ choice: true, text: '程式打開後，發生了什麼？', act: () => openStation('open') }, { text: '第1站：誰先執行？', act: () => openStation('cpu') });
     }
   };
 

@@ -256,6 +256,9 @@ body:not([data-mode=home]) #hero { opacity: 0; visibility: hidden; }
 }
 .plate.tip { background: #fff; color: var(--ink); font-weight: 400; cursor: pointer; }
 .plate.tip:hover { background: var(--rest); }
+.plate.key { background: #fff; color: var(--ink); cursor: pointer; }
+#pins > .plate.key:not(:focus-visible) { opacity: 0; pointer-events: none; }
+.plate.over { background: #fff; color: var(--ink); margin: 0; }
 .plate.read { background: #fff; color: var(--ink); border: 2px solid var(--ink); }
 .plate.aim { padding: .04em .55em; line-height: 1.55; border-radius: 6px; margin-top: -2.05em; }
 .plate.aim::after { content: ''; position: absolute; left: 50%; top: calc(100% - 1px); translate: -50% 0; border: .42em solid transparent; border-top-color: currentColor; border-bottom: 0; }
@@ -723,6 +726,7 @@ body:not([data-mode=home]) #hero { opacity: 0; visibility: hidden; }
 .tiny[data-station=stream] .plate:not(.cue) { font-size: 12px; line-height: 1.4; padding: 0 .5em; }
 .tiny[data-station=stream] .plate.pale.flank { margin-top: -1.55em; }
 .tiny .plate.late { translate: 0 0; }
+.tiny[data-station=open] .plate:not(.cue) { font-size: 12px; line-height: 1.5; padding: 0 .5em; }
 .tiny #say { font-size: 1.22em; }
 .tiny #note { font-size: .95em; }
 .tiny #acts { gap: .4em; }

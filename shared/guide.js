@@ -468,7 +468,7 @@ function statusOf(job) {
   if (state.plan.at(time) === job.id) return '正在做';
   return '等了' + Math.floor(state.plan.waited(job.id, time)) + '秒';
 }
-const DESK = ['near', 'table', 'rows', 'count', 'keys', 'pair', 'page', 'film', 'flow'];
+const DESK = ['near', 'table', 'rows', 'count', 'keys', 'pair', 'page', 'film', 'flow', 'open', 'inside', 'turns'];
 function paintPins(ms = 0) {
   if (!app.scene) return;
   const state = table.state;
@@ -548,7 +548,7 @@ function yieldLabels() {
   const things = app.scene.stage.vital(app.scene.project);
   const kept = [];
   const rank = node => (node.classList.contains('cue') ? 0 : node.classList.contains('hot') ? 1 : 2);
-  const list = guide.labels.map(item => item.node).filter(node => node.classList.contains('on') && !(node.classList.contains('tip') && (narrow() || short()) && document.activeElement !== node));
+  const list = guide.labels.map(item => item.node).filter(node => node.classList.contains('on') && !((node.classList.contains('key') || (node.classList.contains('tip') && (narrow() || short()))) && document.activeElement !== node));
   for (const node of list.sort((one, two) => rank(one) - rank(two))) {
     if (node.classList.contains('ask')) {
       node.style.top = '';

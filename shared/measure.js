@@ -30,8 +30,8 @@ function measure(loaded, rounds) {
       return;
     }
     if (step.move && !step.found) { step.move(2); step.judge(); return; }
-    const right = all('#acts button').find(node => node.textContent.includes('多給一格')) || all('#acts .choice:not([disabled])').find(node => ['SSD', '一樣第30秒', '影片', '延伸', '2秒', '2種', '管到寫回', '最久沒用', '反而更多', '不會，會', '大家都先', '在等下一段'].some(word => node.textContent.includes(word)));
-    (right || $('#acts .main')).click();
+    const right = all('#acts button').find(node => node.textContent.includes('多給一格')) || all('#acts .choice:not([disabled])').find(node => ['SSD', '一樣第30秒', '影片', '延伸', '2秒', '2種', '管到寫回', '最久沒用', '反而更多', '不會，會', '大家都先', '在等下一段', '播放器', '不會，還是一份', '關掉205', '還算', '不一定', '還能繼續播'].some(word => node.textContent.includes(word)));
+    (right || $('#acts .main') || $('#acts .quiet')).click();
   };
   const start = name => { station = name; seen = null; openStation(name); };
   const report = text => {
@@ -78,7 +78,7 @@ function measure(loaded, rounds) {
     if (guide.index === guide.steps.length - 1 && idle > 40) {
       idle = 0;
       if (station === 'stream') { if (round === rounds) { show(); return; } round++; station = null; goHome(); start('intro'); requestAnimationFrame(step); return; }
-      start({ intro: 'cpu', cpu: 'sync', sync: 'lock', lock: 'page', page: 'stream' }[station]);
+      start({ intro: 'open', open: 'cpu', cpu: 'sync', sync: 'lock', lock: 'page', page: 'stream' }[station]);
     } else if (idle > 40) {
       idle = 0;
       act();

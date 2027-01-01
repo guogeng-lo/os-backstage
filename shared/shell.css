@@ -736,5 +736,6 @@ body:not([data-mode=home]) #hero { opacity: 0; visibility: hidden; }
 @media (max-width: 359px) { #brand span, #sound { display: none !important; } #brand b { font-size: 1.05em; } .narrow header { padding: 0 8px; gap: 3px; } .narrow #labs button, .narrow #labs a { padding: 5px; font-size: 0 !important; } .narrow #hero h1 { line-height: 1.26; } .narrow #ask { margin-top: .3em; } .narrow #start { margin-top: .55em; padding-block: .5em; } }
 @media (max-width: 1080px) { body:not([data-mode=home]) #brand span { display: none; } }
 @media (max-width: 900px) { body:not(.narrow) nav button, body:not(.narrow) nav a { padding: .3em .55em; font-size: .92em; } body:not(.narrow) header { gap: .8em; padding: 0 1.2em; } body:not(.narrow) #chapters { margin-left: -.5em; padding-inline: .5em; font-size: .92em; } }
+@media (max-width: 699px) { body.short:not(.narrow) header { gap: .5em; } body.short:not(.narrow) #sound { margin-right: -.45em; } }
 .tiny #first, .short #first { display: none; }
 @media (max-height: 700px) { .narrow #first { display: none; } }

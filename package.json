@@ -1,6 +1,6 @@
 {
   "name": "os-backstage",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "看網頁不用安裝任何東西，直接打開index.html。這裡是測試、重新打包3D程式、做出放上網的版本用的",
   "scripts": {

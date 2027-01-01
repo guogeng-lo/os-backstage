@@ -446,7 +446,7 @@ function hang(node, name, shift = 0) {
   const at = app.scene.anchor(name);
   at.x += shift;
   const half = node.offsetWidth / 2 + 6;
-  const lean = node.classList.contains('start') ? 0 : short() && node.classList.contains('flank') ? (node.classList.contains('d') ? node.offsetWidth : 0) : node.classList.contains('left') ? 1.2 * parseFloat(getComputedStyle(node).fontSize) : node.classList.contains('side') && (!narrow() || node.classList.contains('beside')) ? 0 : half - 6;
+  const lean = node.classList.contains('start') ? 0 : short() && node.classList.contains('count') ? node.offsetWidth - 4 : short() && node.classList.contains('flank') ? (node.classList.contains('d') ? node.offsetWidth : 0) : node.classList.contains('left') ? 1.2 * parseFloat(getComputedStyle(node).fontSize) : node.classList.contains('side') && (!narrow() || node.classList.contains('beside')) ? 0 : half - 6;
   const x = clamp(at.x, lean + 6, innerWidth - half * 2 + 6 + lean);
   const roof = (node.classList.contains('plate') && !node.classList.contains('side')) || node.id === 'chip-name' || node.id === 'photo-name' ? $('header').offsetHeight + node.offsetHeight + 6 : 0;
   node.style.transform = 'translate(' + x + 'px,' + Math.max(roof, at.y) + 'px)';
@@ -548,7 +548,7 @@ function yieldLabels() {
   const things = app.scene.stage.vital(app.scene.project);
   const kept = [];
   const rank = node => (node.classList.contains('cue') ? 0 : node.classList.contains('hot') ? 1 : 2);
-  const list = guide.labels.map(item => item.node).filter(node => node.classList.contains('on') && !((node.classList.contains('key') || (node.classList.contains('tip') && (narrow() || short()))) && document.activeElement !== node));
+  const list = guide.labels.map(item => item.node).filter(node => node.classList.contains('on') && !node.classList.contains('key') && !(node.classList.contains('tip') && (narrow() || short()) && document.activeElement !== node));
   for (const node of list.sort((one, two) => rank(one) - rank(two))) {
     if (node.classList.contains('ask')) {
       node.style.top = '';

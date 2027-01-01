@@ -1,6 +1,5 @@
 /*! OS：幕後 | Copyright (c) 2026 guogeng-lo | 保留所有權利，見LICENSE.txt */
 const STATIONS = {
-  open: { lab: false },
   cpu: { ask: ['三個工作同時開始，', '誰該先做？'], part: 'pumpFar', lean: 'leanCpu', at: 'cpuTop', hint: 'CPU，一次做一個' },
   sync: { ask: ['明明加了兩次，', '為什麼結果只有1？'], part: ['pumpFar', 'ramFar'], lean: 'leanSync', at: 'ramTop', hint: '共用的計數器 0' },
   lock: {},
@@ -401,7 +400,7 @@ async function begin() {
   const query = new URLSearchParams(location.search);
   requestAnimationFrame(loop);
   if (STATIONS[query.get('lab')]) openLab(query.get('lab'));
-  else if (STATIONS[query.get('station')] || query.get('station') === 'intro') app.wish = query.get('station');
+  else if (CALLED[query.get('station')]) app.wish = query.get('station');
   document.body.classList.add('shown');
   try {
     await Promise.all([fetchScene(), ...['400', '500', '600'].map(weight => document.fonts.load(weight + ' 20px "Backstage TC"', '電腦').catch(() => null))]);

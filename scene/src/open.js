@@ -26,7 +26,7 @@ const PLACES = {
     ssd: [-12.75, 4.7, 8.7, 8.9], app: [-12.75, 6.72], film: [-12.75, 2.68], file: 1.12,
     memory: [4.65, 4.7, 25.2, 8.9], slot: i => [4.65 + (i - 1) * 8.15, 4.7], size: 1.08,
     deep: 7.2, face: { screen: [0, 1.36, 1], tag: [-1.62, -2.36, 1], clock: [1.72, -2.36, 1] }, inside: { down: [-1.72, 1.42, .445], play: [1.72, 1.42, .445], share: [1.62, -2.32, .262], tag: [-1.62, -2.36, 1] },
-    ready: [-11.2, -4.5], cpu: [0, -4.5], wait: [11.2, -4.5], pad: [11, 4.5], board: [7, 4.9], lid: [5.6, 3.5], seat: j => [-11.2 + (j ? -2.55 : 2.55), -4.5], tag: 1.5,
+    ready: [-11.2, -4.1], cpu: [0, -4.1], wait: [11.2, -4.1], pad: [11, 4], board: [7, 4.4], lid: [5.6, 3.2], seat: j => [-11.2 + (j ? -2.55 : 2.55), -4.1], tag: 1.5,
     inner: [0, 4.7, 34, 9.3], down: [-12.7, 4.7], play: [12.7, 4.7], share: [0, 4.7], chip: 1.06, shelf: 1.24
   },
   tall: {
@@ -203,7 +203,9 @@ export function createOpen(THREE, tools) {
   }
   const small = name => on(base(state.who), P.inside[name], TRAY.h + .04);
   const large = name => ({ u: P[name][0], h: FLOOR + .5, v: P[name][1], size: name === 'share' ? P.shelf : P.chip });
-  const pose = name => mix(small(name), large(name), ease(state.zoom));
+  let grown = 1;
+  const spread = name => mix(small(name), large(name), ease(state.zoom));
+  const pose = name => { const at = spread(name); at.size *= grown; return at; };
   const cellOf = n => { const shelf = pose('share'); return { u: shelf.u + ((n - 1) % 3 - 1) * 4.02 * shelf.size, h: shelf.h + (.25 + PIECE.h / 2) * shelf.size, v: shelf.v, size: shelf.size }; };
   const arc = (from, to, e, high) => { const at = mix(from, to, e); at.h += Math.sin(Math.PI * e) * high; return at; };
   const put = (mesh, at, size = 1) => set(mesh, at.u, at.h, at.v, at.size * size);
@@ -212,6 +214,7 @@ export function createOpen(THREE, tools) {
     const { k, t, step } = moment(), before = after(state.ops.slice(0, k)), then = step ? after(state.ops.slice(0, k + 1)) : before, facts = now();
     const zoom = ease(state.zoom), rest = 1 - ease(part(state.zoom, 0, .6)), strip = ease(state.strip) * rest, open = Math.max(ease(state.split), zoom);
     const does = name => Boolean(step) && step.op === name;
+    grown = open > .02 ? ease(part(open, .1, .8)) : 1;
 
     ssd.geometry = shape(P.ssd[2], P.ssd[3], .4, .7); set(ssd, P.ssd[0], FLOOR, P.ssd[1], rest);
     memory.geometry = shape(P.memory[2], P.memory[3], .3, .6); set(memory, P.memory[0], FLOOR, P.memory[1], rest);
@@ -244,29 +247,31 @@ export function createOpen(THREE, tools) {
       if (does('open') && step.slot === i) { size = ease(part(t, ...OPENS.grow)); screen = ease(part(t, ...OPENS.play)); gone = 0; }
       if (does('close') && step.slot === i) { const e = ease(part(t, ...CLOSES.go)); screen = 1 - ease(part(t, ...CLOSES.dark)); size = 1 - e; up = e * 2.2; gone = ease(part(t, ...CLOSES.mark)); }
       at.h += up + (state.lift['proc' + i] || 0) * .55;
+      at.size *= Math.max(.001, size);
+      const shown = size > .01 ? 1 : 0;
       const hide = mine ? 1 - ease(part(state.zoom, 0, .35)) : 1;
       tray.body.geometry = shape(TRAY.w, P.deep, TRAY.h, .5);
-      put(tray.body, at, size * seen * hide);
+      put(tray.body, at, shown * seen * hide);
       const normal = on(at, P.face.screen, TRAY.h);
       let spot = normal;
-      if (mine && open > 0) { const chip = pose('play'), there = { u: chip.u, h: chip.h + .24 * chip.size, v: chip.v + 1.2 * chip.size, size: chip.size * 1.02 }; spot = state.zoom > 0 || state.split >= 1 ? mix(normal, there, state.split >= 1 ? 1 : open) : mix(normal, there, open); }
-      put(tray.rim, spot, size * seen);
-      set(tray.screen, spot.u, spot.h + .15 * spot.size, spot.v, spot.size * size * seen);
+      if (mine && open > 0) { const chip = spread('play'), there = { u: chip.u, h: chip.h + .24 * chip.size, v: chip.v + 1.2 * chip.size, size: chip.size * 1.02 }; spot = state.zoom > 0 || state.split >= 1 ? mix(normal, there, state.split >= 1 ? 1 : open) : mix(normal, there, open); }
+      put(tray.rim, spot, shown * seen);
+      set(tray.screen, spot.u, spot.h + .15 * spot.size, spot.v, spot.size * shown * seen);
       const was = before.life[i] === 1 && !runs(before, i) ? 1 : 0, will = then.life[i] === 1 && !runs(then, i) ? 1 : 0, still = step ? lerp(was, will, part(t, .55, .8)) : was;
       const waits = facts.reading === i && facts.spot[i] === 'wait', film = mine && facts.play ? segment(before, then, step, t) : state.clock[i], share = clamp(film % LONG / LONG);
       tray.player.set({ Pan: share, Veil: Math.max(1 - screen, still * (waits ? .78 : .5)), Spin: waits ? state.spin % 6.2832 : -1, Done: screen > .5 ? share : 0, Icon: screen > .5 ? 1 : 0 });
       const bright = screen > .5 ? 1 - .72 * still * (waits ? .78 : .5) : 0;
       tray.boat.material.color.setScalar(bright);
       const bob = Math.sin(film * 1.7) * .035;
-      set(tray.boat, spot.u + lerp(-2.55, 2.45, share) * spot.size, spot.h + .17 * spot.size, spot.v + (.1 + bob) * spot.size, bright > 0 ? spot.size * size * seen : 0);
+      set(tray.boat, spot.u + lerp(-2.55, 2.45, share) * spot.size, spot.h + .17 * spot.size, spot.v + (.1 + bob) * spot.size, bright > 0 ? spot.size * shown * seen : 0);
       tray.boat.rotation.z = Math.sin(film * 1.2) * .05;
       write(tray, film % LONG);
-      const shows = size * seen * (mine ? 1 - ease(part(open, 0, .4)) : 1);
+      const shows = shown * seen * (mine ? 1 - ease(part(open, 0, .4)) : 1);
       const face = on(at, P.face.clock, TRAY.h + .1);
       put(tray.clock, face, shows);
 
       const tag = tags[i];
-      let here = seatOf(before, i), show = size;
+      let here = seatOf(before, i), show = shown;
       if (before.spot[i] === 'home') here = perch(i, at);
       if (does('open') && step.slot === i) { const e = ease(part(t, ...OPENS.tag)); show = e; here = perch(i, base(i), (1 - e) * 3); }
       if (does('move')) {
@@ -276,13 +281,13 @@ export function createOpen(THREE, tools) {
       here.h += (state.lift['tag' + i] || 0) * .5;
       put(tag, here, show * (mine ? rest : seen));
       const away = before.spot[i] && before.spot[i] !== 'home' ? (does('move') && then.spot[i] === 'home' ? 1 - part(t, .5, .8) : 1) : does('move') && then.spot[i] && then.spot[i] !== 'home' ? part(t, .15, .35) : 0;
-      put(gaps[i], on(at, P.face.tag, TRAY.h + .1), away > .02 ? size * (mine ? rest : seen) : 0);
+      put(gaps[i], on(at, P.face.tag, TRAY.h + .1), away > .02 ? shown * (mine ? rest : seen) : 0);
       gaps[i].material.opacity = away;
       const mark = base(i);
       ends[i].forEach((mesh, j) => { set(mesh, mark.u, FLOOR + .43, mark.v, gone > .02 && (P === PLACES.tall) === Boolean(j) ? mark.size * rest : 0); mesh.material.opacity = gone; });
     });
 
-    const mine = state.who, inside = open > .02 && before.life[mine] === 1, stay = ease(part(open, .25, 1)) * (inside ? 1 : 0);
+    const mine = state.who, inside = open > .02 && before.life[mine] === 1, stay = inside ? 1 : 0;
     wear(whole, tints[mine]);
     whole.geometry = shape(P.inner[2], P.inner[3], TRAY.h, .9);
     { const a = base(mine), e = zoom; whole.visible = inside && state.zoom > .001; whole.position.set(lerp(a.u, P.inner[0], e), FLOOR + lerp(.36, .02, e), -lerp(a.v, P.inner[1], e)); whole.scale.set(lerp(TRAY.w * a.size / P.inner[2], 1, e), 1, lerp(P.deep * a.size / P.inner[3], 1, e)); }
@@ -357,7 +362,7 @@ export function createOpen(THREE, tools) {
     if (name === 'ready' || name === 'wait') return [...P[name], ...P.pad, FLOOR + .2];
     if (name === 'cpu') return [...P.cpu, ...P.board, FLOOR + .3];
     if (name === 'down' || name === 'play') { const at = pose(name); return [at.u, at.v, CHIP.w * at.size, CHIP.d * at.size, at.h + .26 * at.size]; }
-    if (name === 'share') { const at = pose(name); return [at.u, at.v, SHARE.w * at.size, SHARE.d * at.size, at.h + .2 * at.size]; }
+    if (name === 'share') { const at = pose(name); return [at.u, at.v, SHARE.w * at.size, Math.max(SHARE.d * at.size, TAG.d * P.size), at.h + .2 * at.size]; }
     return null;
   }
   function touching() {
@@ -370,11 +375,15 @@ export function createOpen(THREE, tools) {
     return list;
   }
   function hit(caster, world) {
+    let best = null, near = Infinity;
+    const at = new THREE.Vector3();
     for (const name of touching()) {
       const [u, v, w, d, h] = spotOf(name);
-      if (caster.ray.intersectsBox(new THREE.Box3().setFromPoints([world(u - w / 2, 0, v - d / 2), world(u + w / 2, h, v + d / 2)]))) return name;
+      if (!caster.ray.intersectBox(new THREE.Box3().setFromPoints([world(u - w / 2, 0, v - d / 2), world(u + w / 2, h, v + d / 2)]), at)) continue;
+      const far = at.distanceTo(caster.ray.origin);
+      if (far < near - 1e-6) { best = name; near = far; }
     }
-    return null;
+    return best;
   }
   function outline(name) {
     const spot = spotOf(name);

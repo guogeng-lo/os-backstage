@@ -201,7 +201,7 @@
 
 - `node tests/run.js`：測每個主題的演算法。沒有鎖的20種順序、有Mutex的10種順序、死結的8種走法全部跑過；排程1200題、死結900題，頁面置換也出200組序列跑四種演算法，影片緩衝3500題，都跟另外用Python寫的一份比對，結果一樣。牌子的部分把16384種先後順序全部跑過，牌不會多也不會少。紀錄在[tests/algorithm-results.md](tests/algorithm-results.md)
 - `python3 tests/ui_test.py`：開Chrome實際操作畫面，檢查按鈕、拖曳、倒帶、手機大小的版面、關掉3D的時候能不能用，也看14種畫面大小裡按鈕有沒有疊在一起。該認識的名詞也照玩的順序走一次，要真的在畫面上看得到才算。第4站另外每1/30秒量一次桌上的東西，看名牌和說明有沒有寫錯。應該要跑哪些項目列在[tests/ui-plan.json](tests/ui-plan.json)，少跑哪一項會寫出來。紀錄在[tests/ui-results.txt](tests/ui-results.txt)
-- `python3 tests/break_test.py`：故意把第4站弄壞19種，看上面那支測試抓不抓得到；另外把測試報告弄壞3種，看它會不會漏報
+- `python3 tests/break_test.py`：故意把第4站弄壞19種、0+站弄壞8種，看上面那支測試抓不抓得到；另外把測試報告弄壞3種，看它會不會漏報
 
 測過的環境是Windows和Linux的Chrome。手機目前只用瀏覽器模擬過畫面大小和觸控，Safari和Firefox還沒有測。
 

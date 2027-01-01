@@ -52,6 +52,50 @@ WHO = {'BAD': 'test_truth 名牌和下面的字都沒有跟畫面相反', 'HOPS'
        'JUMP': 'test_steady 說明卡換過高度以後，到播完都不變', 'STALE': 'test_redraw、test_terms 按了以後畫面會自己更新', 'CAUSE': 'test_causes 播完說的原因，每一種選法都要成立'}
 
 
+DESK0 = 'const desk = table.stage.open, tick = desk.tick, refresh = desk.refresh; '
+OPS = "let kept = desk.state.ops; Object.defineProperty(desk.state, 'ops', { get: () => kept, set: list => { kept = list; %s } });"
+WRONG = [
+    ('關掉一個，另一個的影片也停了', DESK0 + 'desk.tick = (dt, jump) => { const old = desk.state.clock.slice(), moved = tick(dt, jump); if (desk.now().life.includes(2)) desk.state.clock = old; return moved; };', '第3步'),
+    ('再打開一次，拿到原本的編號', DESK0 + 'desk.numbers[2] = desk.numbers[0];', '第2步'),
+    ('打開以後，SSD裡的播放器就不見了', DESK0 + 'desk.refresh = () => { refresh(); if (desk.now().life[0]) desk.vital[0].visible = false; };', '第1步'),
+    ('不在CPU上的也照樣在播', DESK0 + "desk.tick = (dt, jump) => { const facts = desk.now(), out = facts.spot.some(spot => spot && spot !== 'home'); if (out && dt > 0) desk.state.clock = desk.state.clock.map((value, i) => value + (facts.life[i] === 1 && facts.spot[i] !== 'cpu' ? dt : 0)); return tick(dt, jump); };", '第4步'),
+    ('兩張號碼牌一起放在CPU上', DESK0 + OPS % "const first = list.find(op => op.op === 'move'); if (first) for (const slot in first.to) first.to[slot] = 'cpu';", '第4步'),
+    ('檔案讀好就直接回到CPU', DESK0 + OPS % "const at = list.findIndex(op => op.op === 'fetch'); if (at > 0) { const slot = list[at].slot; list[at + 1].to = { [slot]: 'cpu', 2: 'ready' }; }", '第4步'),
+    ('網路斷了，播放也跟著停', DESK0 + OPS % "for (const op of list) if (op.cut) delete op.play;", '第5步'),
+    ('最後認認看，點什麼都算對', "const real = openStory; window.openStory = () => { const list = real(), step = list.find(item => item.name === '認認看'), choose = step.choose; step.choose = function (id, shown) { choose.call(this, this.asks()[this.turn].is, shown); }; return list; };", '第6步'),
+]
+
+
+def open_wrong(browser):
+    plain_page, out = ui.Page, []
+
+    def go(breaks):
+        class Broken(plain_page):
+            def __init__(self, *args, **options):
+                super().__init__(*args, **options)
+                if breaks:
+                    self.run(breaks)
+        ui.Page = Broken
+        ui.RESULTS.clear()
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                ui.run_all(browser, [ui.test_open])
+        finally:
+            ui.Page = plain_page
+        return [row['name'] for row in ui.RESULTS if row['kind'] != 'PASS']
+    before = go('')
+    for name, breaks, want in WRONG:
+        after = go(breaks)
+        good = not before and any(row.startswith(want) for row in after)
+        out.append({'類別': '0+站', '弄壞什麼': name, '怎麼弄壞': breaks, '走法': '整支test_open', '應該抓到的測試': 'test_open ' + want, '沒弄壞的時候': before, '弄壞以後抓到': after, '換回來以後': [], '對不對': good})
+        print(('抓到了　' if good else '沒抓到　') + name + '　' + '、'.join(row[:30] for row in after), flush=True)
+    again = go('')
+    for row in out:
+        row['換回來以後'] = again
+        row['對不對'] = row['對不對'] and not again
+    return out
+
+
 def found(browser, way, breaks, kind):
     page = ui.Page(browser, 1280, 720)
     page.run(ui.CLOCK + ui.TRUTH)
@@ -126,13 +170,17 @@ if __name__ == '__main__':
             good &= fine
             rows.append({'類別': '作品', '弄壞什麼': name, '怎麼弄壞': breaks, '走法': '，'.join([way[0], *way[1]]), '應該抓到的測試': WHO[kind], '沒弄壞的時候': before, '弄壞以後抓到': after, '換回來以後': again, '對不對': fine})
             print(('抓到了　' if fine else '沒抓到　') + name + '　' + (caught[0] if caught else str(after[:2])) + '　換回來' + ('是好的' if not again else '還是有問題：' + str(again[:2])) + ('' if not before else '　沒弄壞就有問題：' + str(before[:2])), flush=True)
+        print('\n0+站')
+        for row in open_wrong(browser):
+            good &= row['對不對']
+            rows.append(row)
         browser.close()
     print('\n下面看的是測試報告自己會不會漏，跟作品沒有關係')
     for row in report_itself():
         good &= row['對不對']
         rows.append(row)
         print(('抓到了　' if row['對不對'] else '沒抓到　') + row['弄壞什麼'] + '　' + '、'.join(row['弄壞以後抓到']))
-    for kind in ('作品', '測試報告'):
+    for kind in ('作品', '0+站', '測試報告'):
         some = [row['對不對'] for row in rows if row['類別'] == kind]
         print('%s：弄壞%d種，抓到%d種' % (kind, len(some), sum(some)))
     if REPORT:

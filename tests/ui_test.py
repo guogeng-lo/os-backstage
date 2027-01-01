@@ -2684,7 +2684,7 @@ def test_open(browser):
             wrong.append((closed, '關掉', less, then))
         page.run("PRESS('再打開一次'); SETTLE();")
         back = page.run('return OPEN()')
-        if back['life'] != [*want[:2], 1] or str(numbers[2]) not in back['say'] or '不是' + gone not in back['say'] or gone + '這個編號，之後可能再給別的行程用' not in back['note'] or '已結束' not in back['plates']:
+        if back['life'] != [*want[:2], 1] or str(numbers[2]) not in back['say'] or '不是' + gone not in back['say'] or gone + '之後可能再給別的行程用' not in back['note'] or '已結束' not in back['plates']:
             wrong.append((closed, '再打開', back))
     check('第3步：關掉哪一個都一樣，只有那一個結束，另一個秒數繼續走；再打開拿到別的編號，也說了舊的編號之後可能再用', not wrong, wrong)
 
@@ -2698,7 +2698,7 @@ def test_open(browser):
         order = [one for i, one in enumerate(turns) if not i or turns[i - 1] != one]
         out = [item for item in tape if item['out'] and item['at'] == int(item['at'])]
         sizes.append(len(out))
-        if order != [kept, fresh, kept, fresh] or max(item['cpu'] for item in tape) > 1 or any(item['moved'] != [i == item['on'] for i in range(3)] for item in out) or any(item['life'][i] != 1 for item in tape for i in (kept, fresh)):
+        if order != [fresh, kept, fresh] or max(item['cpu'] for item in tape) > 1 or any(item['moved'] != [i == item['on'] for i in range(3)] for item in out) or any(item['life'][i] != 1 for item in tape for i in (kept, fresh)):
             wrong.append((closed, '輪流', order, [item for item in out if item['moved'] != [i == item['on'] for i in range(3)]][:3]))
         if ask['spot'][kept] != 'wait' or ask['spot'][fresh] != 'cpu' or ask['reading'] != kept or '還算行程嗎' not in ask['say']:
             wrong.append((closed, '在等檔案', ask))
@@ -2727,11 +2727,11 @@ def test_open(browser):
         before = page.run('return OPEN()')
         page.run('PRESS(value); SETTLE();', text)
         after = page.run('return OPEN()')
-        if before['cut'] or before['play'] != 5 or before['down'] != 8 or before['shared'] != [6, 7] or not after['cut'] or after['play'] != 6 or after['down'] != 8 or after['shared'] != [7] or ('對，' in after['say']) != right or '都播完了' not in after['note']:
+        if before['cut'] or before['play'] != 5 or before['down'] != 8 or before['shared'] != [6, 7] or not after['cut'] or after['play'] != 6 or after['down'] != 8 or after['shared'] != [7] or ('對，' in after['say']) != right or '網路還沒回來，才會停' not in after['note']:
             wrong.append((text, before, after))
         page.run("PRESS('這叫什麼？'); SETTLE();")
         named = page.run('return OPEN()')
-        if '執行緒（Thread）' not in named['say'] or '共用記憶體' not in named['note'] or '排隊等CPU的，通常就是一條一條的執行緒' not in named['note']:
+        if '執行緒（Thread）' not in named['say'] or '記憶體一起用' not in named['note'] or '排隊等CPU的，通常就是執行緒' not in named['note']:
             wrong.append((text, '名字', named))
     check('第5步：下載和播放各做到不同的段，用的是中間同一份影片；網路斷了只有下載停，播放多播一段；也補了排隊的通常是執行緒', not wrong, wrong)
 

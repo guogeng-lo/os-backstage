@@ -215,7 +215,7 @@ function openStory() {
       guide.replay = this.again(() => this.answer(right));
       this.still = true;
       circle(['proc' + kept()]);
-      tell((right ? '對，還算，' : '還是算，') + '它只是在等', no(kept()) + '的記憶體和編號都還在，檔案來了就能接著做。');
+      tell((right ? '對，還算，' : '還是算，') + '它只是在等', no(kept()) + '的記憶體和編號都還在，等檔案來了再繼續。');
       free({ text: '等檔案讀好', act: () => this.read() });
     },
     read() {

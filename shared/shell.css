@@ -258,6 +258,7 @@ body:not([data-mode=home]) #hero { opacity: 0; visibility: hidden; }
 .plate.tip:hover { background: var(--rest); }
 .plate.key { background: #fff; color: var(--ink); cursor: pointer; }
 #pins > .plate.key:not(:focus-visible) { opacity: 0; pointer-events: none; }
+#pins > .plate:is(.key, .tip):focus-visible { transition: none; }
 .plate.over { background: #fff; color: var(--ink); margin: 0; }
 .plate.read { background: #fff; color: var(--ink); border: 2px solid var(--ink); }
 .plate.aim { padding: .04em .55em; line-height: 1.55; border-radius: 6px; margin-top: -2.05em; }

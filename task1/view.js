@@ -628,7 +628,7 @@ function mountSchedule(root) {
     const list = ALGOS.map(algo => ({ algo: algo, value: simulateSchedule(state.jobs, setupOf(algo)).avgWaiting }));
     const best = list.filter(item => item.algo !== state.algo).sort((a, b) => a.value - b.value)[0];
     const parts = [el('b', {}, '平均等' + trim(main.avgWaiting) + '秒'), el('span', { class: 'formula' }, '（' + waits.join('＋') + '）÷' + waits.length)];
-    if (state.detail && !state.compact) parts.push(el('span', { class: 'formula' }, '周轉（Turnaround）＝完成－到達，等待＝周轉－執行，回應＝第一次開始－到達'));
+    if (state.detail && !state.compact) parts.push(el('span', { class: 'formula' }, '周轉（Turnaround）＝完成－到達，等待＝周轉－執行，也就是排隊等CPU的時間，回應＝第一次開始－到達'));
     if (state.algo === 'MANUAL') parts.push(el('span', { class: 'scores' }, list.map(item => el('span', {}, ALGO_INFO[item.algo].plain + trim(item.value)))));
     else if (best.value < main.avgWaiting - 1e-9) parts.push(el('button', { class: 'small', onclick: () => compareWith(best.algo) }, '跟「' + ALGO_INFO[best.algo].plain + '」比，它只要' + trim(best.value) + '秒'));
     else parts.push(el('button', { class: 'small', onclick: () => chooseAlgo('MANUAL') }, '換我自己排'));

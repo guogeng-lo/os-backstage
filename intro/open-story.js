@@ -127,7 +127,7 @@ function openStory() {
     show(more) {
       guide.replay = () => { rewinding('SSD和記憶體，哪一邊會變多？'); back(AT.one, () => { desk().clock[1] = 0; this.go(this.guess, more); }); };
       circle(more ? [] : ['tag0', 'tag1']);
-      if (more) tell('不一定，要看那個程式怎麼做', '有的程式再點一次，只會跳回原本的視窗。瀏覽器才打開一次，就可能有好幾個行程。');
+      if (more) tell('不一定，要看那個程式怎麼做', '有的程式再點一次，只會跳回原本的視窗。瀏覽器才打開一次，就可能有好幾個行程。桌上一個行程放一格，也是為了看清楚。');
       else tell((this.guess === undefined ? '' : this.guess ? '猜對了，' : '跟你猜的不一樣，') + 'SSD還是一份，記憶體有兩個行程', '同一支影片，各播各的。每個行程有自己的編號，叫PID（Process\u00a0ID）。');
       free({ quiet: true, icon: 'book', open: more, text: more ? '收起來' : '真的電腦都這樣嗎？', act: () => { this.show(!more); $('#acts [aria-expanded]').focus({ preventScroll: true }); } }, next('關掉一個呢？'));
     }
@@ -162,7 +162,7 @@ function openStory() {
     },
     less() {
       guide.replay = () => { rewinding(no(kept()) + '會跟著停嗎？'); back(AT.two, () => this.close(closed)); };
-      tell(no(gone()) + '結束了，' + no(kept()) + '還在播', '另一個不受影響。' + no(gone()) + '用的記憶體還回去了，SSD裡的程式還在。');
+      tell(no(gone()) + '結束了，' + no(kept()) + '還在播', '這兩個沒有連在一起，' + no(kept()) + '不受影響。' + no(gone()) + '用的記憶體還回去了，SSD裡的程式還在。');
       free({ text: '再打開一次', act: () => this.again() });
     },
     again() {
@@ -188,7 +188,7 @@ function openStory() {
         { at: '@cpu', text: () => (this.named ? (tight() ? '執行 Running' : '執行中 Running') : on() < 0 ? 'CPU' : swap() ? 'CPU：換人' : (narrow() || tight() ? 'CPU：' : 'CPU：在做') + no(on())) },
         { at: '@wait', text: () => (this.named ? '等待 Waiting' : '等檔案'), cue: () => (!this.asked && desk().at > AT.turns + .1 && desk().at <= AT.read ? told(no(kept()) + '要讀檔案') : null) },
         { at: () => (narrow() ? '@film' : '@ssd'), text: () => (narrow() ? '在讀檔案' : 'SSD：在讀檔案'), look: 'hot', when: () => facts().reading !== null },
-        { at: () => '@proc' + kept(), text: '檔案讀好了', look: 'hot', when: () => desk().at === AT.back },
+        { at: () => '@proc' + kept(), text: '檔案讀好了', look: 'hot', when: () => !this.named && desk().at >= AT.back },
         { at: () => '@proc' + kept(), text: '還在記憶體裡', when: () => this.still && desk().at === AT.read },
         { at: () => '@end' + gone(), text: '已結束', look: 'over', when: () => !tight() }
       ]);
@@ -196,16 +196,16 @@ function openStory() {
       if (guide.jump) { lay(AT.queue, { strip: 1 }, [50, 32, 15]); this.terms(); return; }
       lay(AT.three, {}, [42, 24, 7]);
       slide('strip', 1, .8);
-      tell('兩個都在播，可是這裡只有一個CPU', '其實是輪流做，換得很快，看起來才像一起播。');
+      tell('兩個都在播，這裡的CPU一次只做一個', '先用一個核心示範，所以要輪流。平常換得很快，看起來才像一直在播。');
       free({ text: '放慢來看', act: () => this.go() });
     },
     go(done = () => this.ask()) {
       this.asked = false;
       desk().strip = 1;
       const walk = list => { if (!list.length) { done(); return; } const [[to, rest], ...more] = list; roll(to, () => wait(rest, () => walk(more)), [50, 32, 15]); };
-      lead('號碼牌在CPU上的，畫面才會動', () => walk([[AT.three + 1, 1.5], [AT.turns, 1.3], [AT.read, .8]]));
+      lead('放慢以後，號碼牌在CPU上的，畫面才會動', () => walk([[AT.three + 1, 1.5], [AT.turns, 1.3], [AT.read, .8]]));
     },
-    again(done) { return () => { this.still = false; circle([]); rewinding('號碼牌在CPU上的，畫面才會動'); settleTo(() => { desk().at = AT.three; }, () => this.go(done)); }; },
+    again(done) { return () => { this.still = false; circle([]); rewinding('放慢以後，號碼牌在CPU上的，畫面才會動'); settleTo(() => { desk().at = AT.three; }, () => this.go(done)); }; },
     ask() {
       guide.replay = this.again(() => this.ask());
       const a = no(kept()), b = no(FRESH);
@@ -218,20 +218,17 @@ function openStory() {
       this.still = true;
       circle(['proc' + kept()]);
       tell((right ? '對，還算，' : '還是算，') + '它只是在等', no(kept()) + '的記憶體和編號都還在，等檔案來了再繼續。');
-      free({ text: '等檔案讀好', act: () => this.read() });
+      free({ text: '檔案讀完以後呢？', act: () => this.guess() });
     },
-    read() {
+    guess() {
+      guide.replay = this.again(() => this.guess());
       this.still = false;
       circle([]);
-      lead('檔案讀好以後，會發生什麼事？', () => roll(AT.back, () => wait(.5, () => this.ready())));
-    },
-    ready() {
-      guide.replay = () => { rewinding('檔案讀好以後，會發生什麼事？'); back(AT.read, () => this.read()); };
-      tell('檔案讀好了，' + no(kept()) + '一定能用CPU嗎？', '現在CPU上還是' + no(FRESH) + '。');
+      tell('檔案一讀完，' + no(kept()) + '能馬上用CPU嗎？', '現在CPU上是' + no(FRESH) + '。');
       free({ choice: true, text: '一定能', act: () => this.line(false) }, { choice: true, text: '不一定', act: () => this.line(true) });
     },
-    line(right, done = () => this.lined(right)) { lead(no(kept()) + '的號碼牌會去哪裡？', () => roll(AT.queue, () => wait(.6, done))); },
-    lineAgain(right, done) { return () => { this.named = false; rewinding(no(kept()) + '的號碼牌會去哪裡？'); back(AT.back, () => this.line(right, done)); }; },
+    line(right, done = () => this.lined(right)) { lead('檔案讀完，' + no(kept()) + '的號碼牌會去哪裡？', () => roll(AT.queue, () => wait(.6, done))); },
+    lineAgain(right, done) { return () => { this.named = false; rewinding('檔案讀完，' + no(kept()) + '的號碼牌會去哪裡？'); back(AT.read, () => this.line(right, done)); }; },
     lined(right) {
       guide.replay = this.lineAgain(right);
       tell((right ? '對，' : '') + '不一定，這次要先排隊', '輪到誰，由排程器（Scheduler）決定。CPU剛好空著，也可能馬上輪到它。');
@@ -294,7 +291,7 @@ function openStory() {
     terms() {
       guide.replay = this.cutAgain(true, () => this.terms());
       this.named = true;
-      tell('這樣的一條，叫執行緒（Thread）', '同一個行程裡，記憶體一起用，做到哪裡各記各的。排隊等CPU的，通常就是執行緒。');
+      tell('下載和播放，各是一條執行緒（Thread）', '都在' + no(kept()) + '裡，記憶體一起用，做到哪裡各記各的。剛才把' + no(kept()) + '當成一個來排，其實排隊等CPU的，通常是執行緒。');
       free(next('換你認認看'));
     }
   };
@@ -316,12 +313,12 @@ function openStory() {
       return [
         { is: 'app', ask: '哪一個是程式（Program）？', note: '播放器全部關掉，它也還在。點桌上的。', yes: '對，SSD裡的播放器是程式', why: '它只是放著，要打開才會執行。' },
         { is: 'end' + gone(), ask: '哪一個行程（Process）已經結束了？', note: '一樣點桌上的。', yes: '對，' + x + '已經結束了', why: '留著編號只是給你看，記憶體已經還回去了。' },
-        { is: 'down', ask: '哪一條執行緒（Thread）在等資料？', note: '看' + a + '的裡面。', yes: '對，下載在等網路', why: '同一個行程裡，播放還在動。' }
+        { is: 'down', ask: '哪一條執行緒（Thread）在等資料？', note: '看' + a + '的裡面，點正在等網路的那一格。', yes: '對，下載在等網路', why: '同一個行程裡，播放還在動。' }
       ];
     },
     what(id) {
       const n = no(Number(id.slice(-1)) || 0);
-      return { app: '那是程式，放在SSD裡，還沒有執行', film: '那是資料，給程式拿來用的', down: '那是下載的執行緒，它在等網路', play: '那是播放的執行緒，它還在播', share: '那是兩條執行緒一起用的影片' }[id] || (id.startsWith('end') ? '那是' + n + '，已經結束了' : '那是' + n + '，還在執行的行程');
+      return { app: '那是SSD裡的程式' + ['', '，不是行程', '，不是執行緒'][this.turn], film: '那是資料，給程式拿來用的', down: '那是下載的執行緒，它在等網路', play: '那是播放的執行緒，它還在播', share: '那是兩條執行緒一起用的影片' }[id] || (id.startsWith('end') ? '那是' + n + '，已經結束的行程' : '那是' + n + '，還沒結束的行程');
     },
     ask() {
       const item = this.asks()[this.turn];
@@ -370,7 +367,7 @@ function openStory() {
         { at: '@end' + gone(), text: '已結束', look: 'over' }
       ]);
       if (more) tell('這些東西的正式名稱', '行程的編號叫PID。排隊等CPU叫就緒（Ready），正在用CPU叫執行中（Running），等檔案或網路叫等待（Waiting）。');
-      else tell('程式放著，行程在執行，執行緒分工做', '一個程式可以有好幾個行程，一個行程可以有好幾條執行緒。都要用CPU，誰先用？');
+      else tell('程式放著，行程是一次執行，執行緒分工做', '一個程式可以有好幾個行程，一個行程可以有好幾條執行緒。都要用CPU，誰先用？');
       free({ quiet: true, text: '從頭再玩', act: () => toStep(0) }, { quiet: true, icon: 'book', open: more, text: more ? '收起專有名詞' : '對照專有名詞', act: () => { this.show(!more); $('#acts [aria-expanded]').focus({ preventScroll: true }); } }, { text: '第1站：誰先執行？', act: () => openStation('cpu') });
     }
   };

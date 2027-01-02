@@ -54,6 +54,7 @@ WHO = {'BAD': 'test_truth 名牌和下面的字都沒有跟畫面相反', 'HOPS'
 
 DESK0 = 'const desk = table.stage.open, tick = desk.tick, refresh = desk.refresh; '
 OPS = "let kept = desk.state.ops; Object.defineProperty(desk.state, 'ops', { get: () => kept, set: list => { kept = list; %s } });"
+STEP_ = "const real = openStory; window.openStory = () => { const list = real(), step = list.find(item => item.name === '%s'); "
 WRONG = [
     ('關掉一個，另一個的影片也停了', DESK0 + 'desk.tick = (dt, jump) => { const old = desk.state.clock.slice(), moved = tick(dt, jump); if (desk.now().life.includes(2)) desk.state.clock = old; return moved; };', '第3步'),
     ('再打開一次，拿到原本的編號', DESK0 + 'desk.numbers[2] = desk.numbers[0];', '第2步'),
@@ -63,6 +64,10 @@ WRONG = [
     ('檔案讀好就直接回到CPU', DESK0 + OPS % "const at = list.findIndex(op => op.op === 'fetch'); if (at > 0) { const slot = list[at].slot; list[at + 1].to = { [slot]: 'cpu', 2: 'ready' }; }", '第4步'),
     ('網路斷了，播放也跟著停', DESK0 + OPS % "for (const op of list) if (op.cut) delete op.play;", '第5步'),
     ('最後認認看，點什麼都算對', "const real = openStory; window.openStory = () => { const list = real(), step = list.find(item => item.name === '認認看'), choose = step.choose; step.choose = function (id, shown) { choose.call(this, this.asks()[this.turn].is, shown); }; return list; };", '第6步'),
+    ('檔案讀好了，牌子還停在等檔案，等人按才走', STEP_ % '輪流用CPU' + "const guess = step.guess; step.guess = function () { lead('檔案讀好以後呢？', () => rollTo(8, () => guess.call(this))); }; return list; };", '0+停下來的時候'),
+    ('點錯播放器，說成影片的解釋', STEP_ % '認認看' + "const what = step.what; step.what = function (id) { return what.call(this, id === 'app' ? 'film' : id); }; return list; };", '第6步：點錯的時候'),
+    ('點錯還在跑的行程，說成已經結束的那個編號', STEP_ % '認認看' + "const what = step.what; step.what = function (id) { const text = what.call(this, id); return id.startsWith('proc') ? text.replace(/\\d+/, table.stage.open.numbers[1 - table.stage.open.state.who]) : text; }; return list; };", '第6步：點錯的時候'),
+    ('鍵盤走到的名牌又變成慢慢淡入', "document.head.append(Object.assign(document.createElement('style'), { textContent: '#pins > .plate.key:focus-visible { transition: opacity .25s !important; }' }));", '0+第6步用鍵盤'),
 ]
 
 
@@ -79,7 +84,7 @@ def open_wrong(browser):
         ui.RESULTS.clear()
         try:
             with contextlib.redirect_stdout(io.StringIO()):
-                ui.run_all(browser, [ui.test_open])
+                ui.run_all(browser, [ui.test_open, ui.test_open_keys])
         finally:
             ui.Page = plain_page
         return [row['name'] for row in ui.RESULTS if row['kind'] != 'PASS']
@@ -87,7 +92,7 @@ def open_wrong(browser):
     for name, breaks, want in WRONG:
         after = go(breaks)
         good = not before and any(row.startswith(want) for row in after)
-        out.append({'類別': '0+站', '弄壞什麼': name, '怎麼弄壞': breaks, '走法': '整支test_open', '應該抓到的測試': 'test_open ' + want, '沒弄壞的時候': before, '弄壞以後抓到': after, '換回來以後': [], '對不對': good})
+        out.append({'類別': '0+站', '弄壞什麼': name, '怎麼弄壞': breaks, '走法': '整支test_open和test_open_keys', '應該抓到的測試': want, '沒弄壞的時候': before, '弄壞以後抓到': after, '換回來以後': [], '對不對': good})
         print(('抓到了　' if good else '沒抓到　') + name + '　' + '、'.join(row[:30] for row in after), flush=True)
     again = go('')
     for row in out:
